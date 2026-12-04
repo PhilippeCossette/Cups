@@ -111,7 +111,33 @@ export const cafes = pgTable("cafes", {
   info: jsonb("info").$type<CafeInfo>().notNull().default({}),
   /** When the owner finished the setup wizard. Null = still to do. */
   onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
+
+  /* Billing (Stripe). Written ONLY by the billing code (forCafe().updateBilling), never by
+     the owner settings. A webhook finds its café through stripeCustomerId. */
+  /** Created the first time the owner starts Checkout (`cus_...`). */
+  stripeCustomerId: text("stripe_customer_id").unique(),
+  /** The café's subscription (`sub_...`), once Stripe has created it. */
+  stripeSubscriptionId: text("stripe_subscription_id"),
+  /** Stripe's own subscription status, as received (trialing, active, past_due...). */
+  subscriptionStatus: text("subscription_status"),
+  /** End of the trial while trialing, else end of the current paid period. */
+  subscriptionPeriodEnd: timestamp("subscription_period_end", { withTimezone: true }),
+  /** When Stripe created the last subscription event we applied: older events are ignored. */
+  subscriptionEventAt: timestamp("subscription_event_at", { withTimezone: true }),
   ...timestamps,
+})
+
+/* ───────────── stripe_events (platform log, NOT tenant data) ───────────── */
+
+/**
+ * Every Stripe webhook event we have handled, by Stripe's event id. Makes the webhook
+ * idempotent: an event id that's already here is skipped. Belongs to the platform, not
+ * to a café, so it has no cafe_id (it's never shown to anyone).
+ */
+export const stripeEvents = pgTable("stripe_events", {
+  id: text("id").primaryKey(), // evt_...
+  type: text("type").notNull(),
+  receivedAt: timestamp("received_at", { withTimezone: true }).defaultNow().notNull(),
 })
 
 /* ───────────── members ───────────── */

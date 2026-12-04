@@ -23,7 +23,7 @@ import { z } from 'zod'
 import { slugFormatSchema } from '../../lib/slug.ts'
 import { authSchema, orgMembers, organization } from './auth-schema.ts'
 import { db } from './index.ts'
-import { cafes, memberProgress, members, rewardPrograms, stampEvents } from './schema.ts'
+import { cafes, memberProgress, members, rewardPrograms, stampEvents, stripeEvents } from './schema.ts'
 import type * as schema from './schema.ts'
 
 /** Every table that holds café-owned rows. Add new tenant tables here. */
@@ -53,6 +53,23 @@ export type CafeSettingsUpdate = Partial<
   Pick<InferInsertModel<typeof cafes>, (typeof CAFE_SETTINGS_FIELDS)[number]>
 >
 
+/**
+ * What the BILLING code may change on a café (Stripe webhook / Checkout), and nothing
+ * else may: the owner settings above can never touch these, so an owner can't publish
+ * their own café without paying. `status` is here because publishing IS billing.
+ */
+export const CAFE_BILLING_FIELDS = [
+  'status',
+  'stripeCustomerId',
+  'stripeSubscriptionId',
+  'subscriptionStatus',
+  'subscriptionPeriodEnd',
+  'subscriptionEventAt',
+] as const
+export type CafeBillingUpdate = Partial<
+  Pick<InferInsertModel<typeof cafes>, (typeof CAFE_BILLING_FIELDS)[number]>
+>
+
 export type SelectOptions = {
   where?: SQL
   orderBy?: (PgColumn | SQL)[]
@@ -69,6 +86,11 @@ export interface CafeDb {
    * never its id, slug, organization or status (publishing is a separate, paid step).
    */
   updateCafe(values: CafeSettingsUpdate): Promise<Cafe | undefined>
+  /**
+   * BILLING ONLY (src/server/billing.ts): changes this café's status and Stripe fields.
+   * Never call it from a settings/dashboard action.
+   */
+  updateBilling(values: CafeBillingUpdate): Promise<Cafe | undefined>
   select<T extends TenantTable>(table: T, options?: SelectOptions): Promise<InferSelectModel<T>[]>
   insert<T extends TenantTable>(
     table: T,
@@ -217,6 +239,59 @@ export async function createDraftCafe(values: NewDraftCafe): Promise<Cafe> {
   return row
 }
 
+/* ───────────── Stripe (billing webhook) ───────────── */
+
+/** What the Stripe webhook may do inside one event's transaction. */
+export type StripeEventTx = {
+  /**
+   * The café that owns a Stripe customer. The id comes from a VERIFIED Stripe event and
+   * only matches a customer WE stored when that café started Checkout.
+   */
+  findCafeByStripeCustomerId(customerId: string): Promise<Cafe | undefined>
+  /** A café handle bound to this same transaction. */
+  forCafe(cafeId: string): CafeDb
+}
+
+/**
+ * PLATFORM ACTION (Stripe webhook only): handles one Stripe event exactly once.
+ * In ONE transaction: records the event id, then runs `apply`. If the id was already
+ * recorded, `apply` doesn't run and this returns `{ duplicate: true }`. If `apply` throws,
+ * nothing is recorded either, so Stripe's retry gets a clean second chance.
+ * Two deliveries of the same event at the same moment: the second waits on the first's
+ * row lock, then sees it as a duplicate.
+ */
+export async function handleStripeEventOnce<R>(
+  event: { id: string; type: string },
+  apply: (tx: StripeEventTx) => Promise<R>,
+): Promise<{ duplicate: true } | { duplicate: false; result: R }> {
+  return db.transaction(async (tx) => {
+    const inserted = await tx
+      .insert(stripeEvents)
+      .values({ id: event.id, type: event.type })
+      .onConflictDoNothing()
+      .returning({ id: stripeEvents.id })
+    if (inserted.length === 0) return { duplicate: true as const }
+
+    const result = await apply({
+      async findCafeByStripeCustomerId(customerId) {
+        if (!customerId) return undefined
+        const [row] = await tx
+          .select()
+          .from(cafes)
+          .where(eq(cafes.stripeCustomerId, customerId))
+          .limit(1)
+        return row
+      },
+      forCafe(cafeId) {
+        const parsed = cafeIdSchema.safeParse(cafeId)
+        if (!parsed.success) throw new TenantError(`Invalid café id: ${JSON.stringify(cafeId)}`)
+        return scoped(tx, parsed.data)
+      },
+    })
+    return { duplicate: false as const, result }
+  })
+}
+
 /**
  * Better Auth's database access. It only receives Better Auth's own tables
  * (users, sessions, organizations), never the café tables, so it can't reach café data.
@@ -236,6 +311,22 @@ function scoped(client: Client, cafeId: string): CafeDb {
   const inCafe = (table: TenantTable, where?: SQL) =>
     where ? and(eq(table.cafeId, cafeId), sql`(${where})`) : eq(table.cafeId, cafeId)
 
+  /** Updates this café's own row, keeping only the allowed fields. */
+  async function updateOwnRow(values: object, allowed: readonly string[]) {
+    // Allowlist at runtime too, even if something was forced in with `as any`.
+    const safe = Object.fromEntries(Object.entries(values).filter(([key]) => allowed.includes(key)))
+    if (Object.keys(safe).length === 0) {
+      const [row] = await client.select().from(cafes).where(eq(cafes.id, cafeId)).limit(1)
+      return row
+    }
+    const [row] = await client
+      .update(cafes)
+      .set(safe as never)
+      .where(eq(cafes.id, cafeId))
+      .returning()
+    return row
+  }
+
   // Drizzle's types can't follow a generic table through the query builder, so we
   // check the table type at the method boundary (see CafeDb) and cast inside.
   // The casts don't change what SQL runs; they only tell TypeScript the row type.
@@ -247,20 +338,12 @@ function scoped(client: Client, cafeId: string): CafeDb {
       return row
     },
 
-    async updateCafe(values) {
-      // Allowlist at runtime too, even if something was forced in with `as any`.
-      const safe = Object.fromEntries(
-        Object.entries(values).filter(([key]) =>
-          (CAFE_SETTINGS_FIELDS as readonly string[]).includes(key),
-        ),
-      )
-      if (Object.keys(safe).length === 0) return this.getCafe()
-      const [row] = await client
-        .update(cafes)
-        .set(safe as never)
-        .where(eq(cafes.id, cafeId))
-        .returning()
-      return row
+    updateCafe(values) {
+      return updateOwnRow(values, CAFE_SETTINGS_FIELDS)
+    },
+
+    updateBilling(values) {
+      return updateOwnRow(values, CAFE_BILLING_FIELDS)
     },
 
     async select(table, options = {}) {
