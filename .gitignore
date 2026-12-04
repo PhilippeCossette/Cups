@@ -15,3 +15,6 @@ todos.json
 .env.*
 !.env.example
 *.local
+
+# Images uploaded in development (no R2): never commit them
+public/uploads/

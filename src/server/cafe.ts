@@ -11,9 +11,18 @@ import {
   parseLayout,
   parseTheme,
 } from '#/lib/cafe-config'
-import type { CafeCopy, CafeFeatures, CafeStatus, CafeTheme, Section } from '#/server/db/schema'
+import { parseInfo } from '#/lib/cafe-info'
+import type {
+  BlockInstance,
+  CafeCopy,
+  CafeFeatures,
+  CafeInfo,
+  CafeStatus,
+  CafeTheme,
+} from '#/server/db/schema'
 import { rewardPrograms } from '#/server/db/schema'
 import { findCafeBySlug, forCafe, listStaffCafes, type Cafe } from '#/server/db/tenant'
+import { verifyPreviewToken } from '#/server/preview-token'
 
 export type PublicProgram = {
   id: string
@@ -34,18 +43,25 @@ export type PublicCafe = {
   logoUrl: string | null
   stampUrl: string | null
   theme: CafeTheme
-  layout: Section[]
+  layout: BlockInstance[]
   copy: CafeCopy
   features: CafeFeatures
+  info: CafeInfo
   programs: PublicProgram[]
 }
 
 /**
  * May this person see this café's page? Everyone may see an active café. A draft or
- * suspended café is visible ONLY to people who work at it (owner/staff preview).
+ * suspended café is visible ONLY to people who work at it (owner/staff preview), or
+ * with a valid signed preview link for THIS café (the owner's phone, via QR code).
  */
-export async function canViewCafe(cafe: Cafe, viewerUserId: string | null | undefined) {
+export async function canViewCafe(
+  cafe: Cafe,
+  viewerUserId: string | null | undefined,
+  previewToken?: string | null,
+) {
   if (cafe.status === 'active') return true
+  if (verifyPreviewToken(previewToken, cafe.id)) return true
   if (!viewerUserId) return false
   const mine = await listStaffCafes(viewerUserId)
   return mine.some((c) => c.cafeId === cafe.id)
@@ -58,9 +74,10 @@ export async function canViewCafe(cafe: Cafe, viewerUserId: string | null | unde
 export async function loadPublicCafe(
   slug: string,
   viewerUserId?: string | null,
+  previewToken?: string | null,
 ): Promise<PublicCafe | null> {
   const cafe = await findCafeBySlug(slug)
-  if (!cafe || !(await canViewCafe(cafe, viewerUserId))) return null
+  if (!cafe || !(await canViewCafe(cafe, viewerUserId, previewToken))) return null
 
   // 🔒 From here on, cafe.id was resolved by the server: safe to use with forCafe().
   const programs = await forCafe(cafe.id).select(rewardPrograms, {
@@ -78,6 +95,7 @@ export async function loadPublicCafe(
     layout: parseLayout(cafe.layout),
     copy: parseCopy(cafe.copy),
     features: parseFeatures(cafe.features),
+    info: parseInfo(cafe.info),
     programs: programs.map((p) => ({
       id: p.id,
       name: p.name,

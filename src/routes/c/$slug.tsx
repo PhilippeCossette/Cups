@@ -13,8 +13,12 @@ import { googleFontsHref, themeToCss } from '#/lib/cafe-config'
 import { getPublicCafe } from '#/server/cafe.functions'
 
 export const Route = createFileRoute('/c/$slug')({
-  loader: async ({ params }) => {
-    const cafe = await getPublicCafe({ data: { slug: params.slug } })
+  // `?preview=<signed token>` → the owner's phone can view a draft (QR code in onboarding).
+  validateSearch: (search: Record<string, unknown>): { preview?: string } =>
+    typeof search.preview === 'string' && search.preview.length <= 300 ? { preview: search.preview } : {},
+  loaderDeps: ({ search }) => ({ preview: search.preview }),
+  loader: async ({ params, deps }) => {
+    const cafe = await getPublicCafe({ data: { slug: params.slug, preview: deps.preview } })
     if (!cafe) throw notFound()
     return cafe
   },

@@ -44,7 +44,30 @@ export type CafeCopy = {
   welcome: string
 }
 
-export type Section = { type: "hero" } | { type: "punchcard" } | { type: "news" }
+/** The kinds of blocks a café page can show. The catalog (labels, variants) is in src/lib/blocks.ts. */
+export type BlockType = "hero" | "punchcard" | "news" | "hours" | "contact" | "social" | "about"
+
+/** One block on a café page: which block, which look (variant). `id` keeps drag & drop stable. */
+export type BlockInstance = { id: string; type: BlockType; variant: string }
+
+/** Opening hours for one day. `open`/`close` are "HH:MM" (24 h). */
+export type DayHours = { closed: boolean; open: string; close: string }
+
+/** Social accounts, stored as handles (never raw URLs): we build the links ourselves. */
+export type CafeSocials = { instagram?: string; facebook?: string; tiktok?: string; website?: string }
+
+/**
+ * The café's practical info, shown by the info blocks. Stored apart from the layout so
+ * removing a block and adding it back doesn't lose what the owner typed.
+ */
+export type CafeInfo = {
+  about?: string
+  address?: string
+  phone?: string
+  /** 7 entries: index 0 = lundi … 6 = dimanche. */
+  hours?: DayHours[]
+  socials?: CafeSocials
+}
 
 export type CafeFeatures = {
   news?: boolean
@@ -80,11 +103,14 @@ export const cafes = pgTable("cafes", {
   stampUrl: text("stamp_url"),
   theme: jsonb("theme").$type<CafeTheme>().notNull(),
   layout: jsonb("layout")
-    .$type<Section[]>()
+    .$type<BlockInstance[]>()
     .notNull()
-    .default([{ type: "hero" }, { type: "punchcard" }]),
+    .default([{ type: "hero" }, { type: "punchcard" }] as unknown as BlockInstance[]),
   copy: jsonb("copy").$type<CafeCopy>().notNull(),
   features: jsonb("features").$type<CafeFeatures>().notNull().default({}),
+  info: jsonb("info").$type<CafeInfo>().notNull().default({}),
+  /** When the owner finished the setup wizard. Null = still to do. */
+  onboardedAt: timestamp("onboarded_at", { withTimezone: true }),
   ...timestamps,
 })
 

@@ -37,6 +37,22 @@ export type TenantUpdate<T extends TenantTable> = Partial<Omit<InferInsertModel<
 
 export type Cafe = InferSelectModel<typeof cafes>
 
+/** The café settings an owner may change (dashboard / onboarding). */
+export const CAFE_SETTINGS_FIELDS = [
+  'name',
+  'logoUrl',
+  'stampUrl',
+  'theme',
+  'layout',
+  'copy',
+  'features',
+  'info',
+  'onboardedAt',
+] as const
+export type CafeSettingsUpdate = Partial<
+  Pick<InferInsertModel<typeof cafes>, (typeof CAFE_SETTINGS_FIELDS)[number]>
+>
+
 export type SelectOptions = {
   where?: SQL
   orderBy?: (PgColumn | SQL)[]
@@ -48,6 +64,11 @@ export interface CafeDb {
   readonly cafeId: string
   /** This café's own row (branding, copy, features...). */
   getCafe(): Promise<Cafe | undefined>
+  /**
+   * Changes this café's own settings. Only the fields in CafeSettingsUpdate can change:
+   * never its id, slug, organization or status (publishing is a separate, paid step).
+   */
+  updateCafe(values: CafeSettingsUpdate): Promise<Cafe | undefined>
   select<T extends TenantTable>(table: T, options?: SelectOptions): Promise<InferSelectModel<T>[]>
   insert<T extends TenantTable>(
     table: T,
@@ -122,6 +143,7 @@ export type StaffCafe = {
   cafeName: string
   cafeSlug: string
   cafeStatus: Cafe['status']
+  cafeOnboardedAt: Date | null
   organizationId: string
   role: string
 }
@@ -138,6 +160,7 @@ export async function listStaffCafes(userId: string): Promise<StaffCafe[]> {
       cafeName: cafes.name,
       cafeSlug: cafes.slug,
       cafeStatus: cafes.status,
+      cafeOnboardedAt: cafes.onboardedAt,
       organizationId: orgMembers.organizationId,
       role: orgMembers.role,
     })
@@ -221,6 +244,22 @@ function scoped(client: Client, cafeId: string): CafeDb {
 
     async getCafe() {
       const [row] = await client.select().from(cafes).where(eq(cafes.id, cafeId)).limit(1)
+      return row
+    },
+
+    async updateCafe(values) {
+      // Allowlist at runtime too, even if something was forced in with `as any`.
+      const safe = Object.fromEntries(
+        Object.entries(values).filter(([key]) =>
+          (CAFE_SETTINGS_FIELDS as readonly string[]).includes(key),
+        ),
+      )
+      if (Object.keys(safe).length === 0) return this.getCafe()
+      const [row] = await client
+        .update(cafes)
+        .set(safe as never)
+        .where(eq(cafes.id, cafeId))
+        .returning()
       return row
     },
 

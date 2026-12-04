@@ -7,7 +7,7 @@
  * Pure functions only: no database, no React. Safe to import on client and server.
  */
 import { z } from 'zod'
-import type { CafeCopy, CafeFeatures, CafeTheme, Section } from '#/server/db/schema'
+import type { CafeCopy, CafeFeatures, CafeTheme } from '#/server/db/schema'
 
 /* ───────────── Colors ───────────── */
 
@@ -133,26 +133,8 @@ export function parseCopy(raw: unknown): CafeCopy {
 
 /* ───────────── Layout + features ───────────── */
 
-export const SECTION_TYPES = ['hero', 'punchcard', 'news'] as const
-export const sectionSchema = z.object({ type: z.enum(SECTION_TYPES) })
-export const layoutSchema = z.array(sectionSchema).max(SECTION_TYPES.length)
-
-export const DEFAULT_LAYOUT: Section[] = [{ type: 'hero' }, { type: 'punchcard' }]
-
-/** Keeps valid sections in their order, drops unknown ones and duplicates. */
-export function parseLayout(raw: unknown): Section[] {
-  if (!Array.isArray(raw)) return DEFAULT_LAYOUT
-  const seen = new Set<string>()
-  const layout: Section[] = []
-  for (const item of raw) {
-    const result = sectionSchema.safeParse(item)
-    if (result.success && !seen.has(result.data.type)) {
-      seen.add(result.data.type)
-      layout.push(result.data)
-    }
-  }
-  return layout.length > 0 ? layout : DEFAULT_LAYOUT
-}
+// The layout (blocks, variants, order) lives in ./blocks.ts.
+export { DEFAULT_LAYOUT, layoutSchema, parseLayout } from './blocks.ts'
 
 export const featuresSchema = z.object({
   news: z.boolean().optional(),

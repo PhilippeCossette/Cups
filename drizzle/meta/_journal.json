@@ -29,6 +29,13 @@
       "when": 1796363592484,
       "tag": "0003_cafe_status",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796365260598,
+      "tag": "0004_onboarding",
+      "breakpoints": true
     }
   ]
 }

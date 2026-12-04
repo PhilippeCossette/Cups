@@ -7,9 +7,7 @@
  */
 import { createFileRoute, getRouteApi, useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
-import { Hero } from '#/blocks/Hero'
-import { News } from '#/blocks/News'
-import { PunchCard } from '#/blocks/PunchCard'
+import { BlockList } from '#/blocks/BlockList'
 import { NameOnboarding } from '#/components/customer/NameOnboarding'
 import { PhoneLogin } from '#/components/customer/PhoneLogin'
 import { authClient, formatPhone } from '#/lib/auth-client'
@@ -37,13 +35,13 @@ function CafeHome() {
 
   // DEV ONLY: fake stamp counts to preview the animation. `import.meta.env.DEV` is
   // false in production builds, so this branch is removed there.
-  const preview =
+  const fakeProgress =
     import.meta.env.DEV && apercu !== undefined
       ? Object.fromEntries(cafe.programs.map((p) => [p.id, Math.min(apercu, p.needed)]))
       : undefined
 
-  const progress = preview ?? (card.loggedIn ? card.progress : undefined)
-  const rewardsAvailable = !preview && card.loggedIn ? card.rewardsAvailable : undefined
+  const progress = fakeProgress ?? (card.loggedIn ? card.progress : undefined)
+  const rewardsAvailable = !fakeProgress && card.loggedIn ? card.rewardsAvailable : undefined
 
   async function afterLogin() {
     // First visit at this café → creates the member row. Then reload the card.
@@ -58,36 +56,14 @@ function CafeHome() {
 
   return (
     <div className="space-y-10">
-      {cafe.layout.map((section) => {
-        switch (section.type) {
-          case 'hero':
-            return (
-              <Hero
-                key="hero"
-                name={cafe.name}
-                logoUrl={cafe.logoUrl}
-                clubName={cafe.copy.clubName}
-                welcome={cafe.copy.welcome}
-              />
-            )
-          case 'punchcard':
-            return (
-              <PunchCard
-                key="punchcard"
-                programs={cafe.programs}
-                pointsWord={cafe.copy.pointsWord}
-                stampUrl={cafe.stampUrl}
-                progress={progress}
-                rewardsAvailable={rewardsAvailable}
-                // A draft has no customers yet: the button is shown, but disabled.
-                onLogin={cafe.status === 'active' ? () => setLoginOpen(true) : undefined}
-              />
-            )
-          case 'news':
-            // News posts arrive with the dashboard: empty state until then.
-            return cafe.features.news ? <News key="news" posts={[]} /> : null
-        }
-      })}
+      <BlockList
+        layout={cafe.layout}
+        cafe={cafe}
+        progress={progress}
+        rewardsAvailable={rewardsAvailable}
+        // A draft has no customers yet: the button is shown, but disabled.
+        onLogin={cafe.status === 'active' ? () => setLoginOpen(true) : undefined}
+      />
 
       {card.loggedIn && (
         <p className="text-center text-sm text-muted-foreground">

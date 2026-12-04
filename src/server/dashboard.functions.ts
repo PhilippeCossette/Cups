@@ -8,7 +8,14 @@ import type { CafeStatus } from './db/schema'
 import { AccessError, requireStaff, type StaffRole } from './session'
 
 export type StaffContext =
-  | { ok: true; cafeName: string; cafeSlug: string; cafeStatus: CafeStatus; role: StaffRole }
+  | {
+      ok: true
+      cafeName: string
+      cafeSlug: string
+      cafeStatus: CafeStatus
+      onboarded: boolean
+      role: StaffRole
+    }
   | { ok: false; reason: 'UNAUTHENTICATED' | 'FORBIDDEN' }
 
 /**
@@ -25,6 +32,7 @@ export const getStaffContext = createServerFn({ method: 'GET' }).handler(
         cafeName: access.cafeName,
         cafeSlug: access.cafeSlug,
         cafeStatus: access.cafeStatus,
+        onboarded: access.cafeOnboarded,
         role: access.role,
       }
     } catch (error) {

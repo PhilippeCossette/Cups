@@ -118,8 +118,10 @@ If any box can't be ticked, say so clearly instead of finishing silently.
   The `/c/$slug` layout writes the café's brand as CSS variables on `:root` (`--primary`, `--primary-foreground`, `--background`, `--foreground`, `--card`, `--radius`, `--font-heading`, `--font-body`, plus derived ones like `--muted`, `--border`). shadcn components, including dialogs drawn in portals, inherit them automatically.
   In customer components, **never hardcode colors or fonts**. Use theme tokens (`bg-primary`, `bg-card`, `text-muted-foreground`, `font-display` for the heading font...).
 - **Blocks** live in `src/blocks/` (`Hero`, `PunchCard`, `News`, ...). Each block is built from **shadcn/ui components** (`Card`, `Button`, `Badge`, `Dialog`...), styled only with theme tokens, and declares its own props.
-  A new block = a new file in `src/blocks/` + a new section type in `cafes.layout`.
-- **Page layout is data**: `cafes.layout` is an ordered list of blocks (`hero`, `punchcard`, `news`, ...). A block a café doesn't use is simply not in its list.
+  A block can have several **variants** (looks), e.g. Hero `centered` / `banner` / `minimal`.
+  A new block = a component in `src/blocks/` + an entry in the catalog `src/lib/blocks.ts` (category, variants) + a case in `src/blocks/BlockList.tsx`.
+- **Page layout is data**: `cafes.layout` is an ordered list of `{ id, type, variant }` (each type at most once; `hero` is required). A block a café doesn't use is simply not in its list.
+- **Café info is data**: hours, address, phone, socials, "à propos" live in `cafes.info` (validated in `src/lib/cafe-info.ts`), separate from the layout, so removing a block never loses what the owner typed. Socials are stored as handles; we build every link ourselves.
 - **Copy is data**: club name, points word ("grains"), welcome text come from `cafes.copy`. No café-specific hardcoded strings.
 - **Reward programs are generic**: `{ counts: "category:coffee", needed: 9, reward: "1 café gratuit" }`. Never write logic specific to one café.
 - **Feature flags**: `cafes.features` decides which modules are on.
@@ -198,7 +200,7 @@ Phase 2: accounts, self-serve cafés
 - [x] Better Auth: café organizations (owner/staff), customer phone login
 - [x] Customer onboarding: first name after the first SMS login
 - [x] A. Owner signup + email verification (Resend) + create café as a draft (hidden from the public)
-- [ ] B. Owner onboarding: brand + logo (R2) → reward programs → live preview (QR to open it on their phone)
+- [x] B. Owner onboarding wizard (`/dashboard/bienvenue`): logo (R2) → features → loyalty → infos → style → page (drag & drop blocks) → preview (signed QR link to open the draft on their phone)
 - [ ] C. "Publier mon café": Stripe Checkout with trial → café becomes active; unpaid drafts deleted after 30 days
 - [ ] D. Invite employees: single-use code/QR, expires in 48 h, staff role only
 - [ ] Dashboard: members list

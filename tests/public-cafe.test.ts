@@ -55,6 +55,7 @@ describe('loadPublicCafe', () => {
       [
         'copy',
         'features',
+        'info',
         'layout',
         'logoUrl',
         'name',

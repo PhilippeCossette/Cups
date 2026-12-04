@@ -1,6 +1,6 @@
 /**
  * Owner signup, step 2 (after the email is confirmed): name the café and pick its link.
- * Creates the café as a hidden DRAFT, then continues to the dashboard (onboarding).
+ * Creates the café as a hidden DRAFT, then continues to the setup wizard.
  * Plain shadcn: never café-themed.
  */
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
@@ -88,7 +88,8 @@ function CreateCafePage() {
     try {
       const result = await createMyCafe({ data: { name: parsedName.data, slug: parsedSlug.data } })
       if (result.ok) {
-        await navigate({ to: '/dashboard' })
+        // Straight into the setup wizard.
+        await navigate({ to: '/dashboard/bienvenue' })
         return
       }
       if (result.reason === 'ALREADY_OWNER') {

@@ -4,7 +4,7 @@
  * Plain shadcn, never café-themed.
  */
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
-import { Check, Circle } from 'lucide-react'
+import { ArrowRight, Check, Circle } from 'lucide-react'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
@@ -24,14 +24,15 @@ export const Route = createFileRoute('/dashboard/')({
 const ROLE_LABEL = { owner: 'Propriétaire', staff: 'Employé·e' } as const
 const STATUS_LABEL = { draft: 'Brouillon', active: 'En ligne', suspended: 'Suspendu' } as const
 
-/** The owner's setup steps. `done` steps are checked; the others arrive in steps B and C. */
-const SETUP_STEPS = [
-  { label: 'Créer ton compte', done: true },
-  { label: 'Créer ton café', done: true },
-  { label: 'Ton image de marque : logo, couleurs, polices', done: false },
-  { label: 'Ton programme de fidélité', done: false },
-  { label: 'Publier ton café', done: false },
-]
+/** The owner's setup steps. "Publier" arrives in step C. */
+function setupSteps(onboarded: boolean) {
+  return [
+    { label: 'Créer ton compte', done: true, soon: false },
+    { label: 'Créer ton café', done: true, soon: false },
+    { label: 'Configurer ton app : logo, fidélité, style, page', done: onboarded, soon: false },
+    { label: 'Publier ton café', done: false, soon: true },
+  ]
+}
 
 function DashboardHome() {
   const context = Route.useLoaderData()
@@ -64,6 +65,7 @@ function DashboardHome() {
   }
 
   const isDraft = context.cafeStatus !== 'active'
+  const isOwner = context.role === 'owner'
 
   return (
     <main className="mx-auto max-w-3xl space-y-6 p-6">
@@ -80,7 +82,27 @@ function DashboardHome() {
         </Button>
       </header>
 
-      {isDraft && context.role === 'owner' ? (
+      {isOwner && !context.onboarded && (
+        <Card className="border-foreground/20">
+          <CardHeader>
+            <CardTitle>Configure ton app</CardTitle>
+            <CardDescription>
+              Logo, programme de fidélité, couleurs et page : environ 5 minutes, avec un aperçu en
+              direct.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Button asChild>
+              <Link to="/dashboard/bienvenue">
+                Continuer la configuration
+                <ArrowRight aria-hidden />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {isDraft && isOwner ? (
         <Card>
           <CardHeader>
             <CardTitle>Prépare ton café</CardTitle>
@@ -91,7 +113,7 @@ function DashboardHome() {
           </CardHeader>
           <CardContent className="space-y-5">
             <ol className="space-y-3">
-              {SETUP_STEPS.map((step) => (
+              {setupSteps(context.onboarded).map((step) => (
                 <li key={step.label} className="flex items-center gap-3 text-sm">
                   {step.done ? (
                     <Check className="size-4 text-green-600" aria-hidden />
@@ -101,7 +123,7 @@ function DashboardHome() {
                   <span className={step.done ? 'text-muted-foreground line-through' : ''}>
                     {step.label}
                   </span>
-                  {!step.done && (
+                  {step.soon && (
                     <Badge variant="outline" className="ml-auto">
                       Bientôt
                     </Badge>
@@ -109,27 +131,37 @@ function DashboardHome() {
                 </li>
               ))}
             </ol>
-            <Button asChild variant="secondary">
-              <Link to="/c/$slug" params={{ slug: context.cafeSlug }}>
-                Aperçu de mon app
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild variant="secondary">
+                <Link to="/c/$slug" params={{ slug: context.cafeSlug }}>
+                  Aperçu de mon app
+                </Link>
+              </Button>
+              {context.onboarded && (
+                <Button asChild variant="outline">
+                  <Link to="/dashboard/bienvenue">Modifier la configuration</Link>
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
       ) : (
         <Card>
           <CardHeader>
             <CardTitle>Bientôt ici</CardTitle>
-            <CardDescription>
-              Image de marque, programmes de fidélité et membres arrivent à la prochaine étape.
-            </CardDescription>
+            <CardDescription>Membres, nouvelles et statistiques arrivent bientôt.</CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-wrap gap-2">
             <Button asChild variant="secondary">
               <Link to="/c/$slug" params={{ slug: context.cafeSlug }}>
                 Voir l’app client
               </Link>
             </Button>
+            {isOwner && context.onboarded && (
+              <Button asChild variant="outline">
+                <Link to="/dashboard/bienvenue">Modifier la configuration</Link>
+              </Button>
+            )}
           </CardContent>
         </Card>
       )}

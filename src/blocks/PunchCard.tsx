@@ -1,5 +1,7 @@
 /**
- * Punch card block: one card per reward program, with animated stamps.
+ * Punch card block: one card per reward program. Two looks:
+ *   classic → a grid of animated stamps
+ *   compact → a progress bar and "7 / 9"
  * shadcn components + theme tokens only: colors, radius and fonts come from the café.
  */
 import { Coffee, Gift, Smartphone } from 'lucide-react'
@@ -31,6 +33,7 @@ export type PunchCardProps = {
   rewardsAvailable?: Record<string, number>
   /** Opens phone login. The block only shows the button; the page owns the login flow. */
   onLogin?: () => void
+  variant?: string
 }
 
 /** Columns for the stamp grid: 9 stamps → 5 + 4, 8 → 4 + 4, 5 → one row of 5. */
@@ -48,6 +51,7 @@ export function PunchCard({
   progress,
   rewardsAvailable,
   onLogin,
+  variant = 'classic',
 }: PunchCardProps) {
   const loggedIn = progress !== undefined
 
@@ -72,6 +76,7 @@ export function PunchCard({
             count={loggedIn ? Math.min(progress[program.id] ?? 0, program.needed) : 0}
             rewards={rewardsAvailable?.[program.id] ?? 0}
             loggedIn={loggedIn}
+            compact={variant === 'compact'}
           />
         ))
       )}
@@ -91,6 +96,7 @@ function ProgramCard({
   count,
   rewards,
   loggedIn,
+  compact,
 }: {
   program: PublicProgram
   index: number
@@ -99,10 +105,11 @@ function ProgramCard({
   count: number
   rewards: number
   loggedIn: boolean
+  compact: boolean
 }) {
   const remaining = program.needed - count
   // A reward is waiting (the engine already moved its stamps off the card), or the
-  // card is full (only possible in the dev preview).
+  // card is full (only possible in previews).
   const ready = loggedIn && (rewards > 0 || remaining <= 0)
 
   return (
@@ -117,7 +124,7 @@ function ProgramCard({
           <Gift className="size-3.5" aria-hidden />
           {program.reward}
         </CardDescription>
-        {loggedIn && (
+        {loggedIn && !compact && (
           <CardAction>
             <Badge variant="secondary" className="rounded-full px-2.5 py-1 text-sm tabular-nums">
               {count}/{program.needed}
@@ -127,15 +134,19 @@ function ProgramCard({
       </CardHeader>
 
       <CardContent>
-        <ol
-          aria-label={`${count} ${pointsWord} sur ${program.needed}`}
-          className="grid gap-3"
-          style={{ gridTemplateColumns: `repeat(${columnsFor(program.needed)}, minmax(0, 1fr))` }}
-        >
-          {Array.from({ length: program.needed }, (_, i) => (
-            <Stamp key={i} filled={i < count} order={i} stampUrl={stampUrl} />
-          ))}
-        </ol>
+        {compact ? (
+          <ProgressBar count={count} needed={program.needed} pointsWord={pointsWord} />
+        ) : (
+          <ol
+            aria-label={`${count} ${pointsWord} sur ${program.needed}`}
+            className="grid gap-3"
+            style={{ gridTemplateColumns: `repeat(${columnsFor(program.needed)}, minmax(0, 1fr))` }}
+          >
+            {Array.from({ length: program.needed }, (_, i) => (
+              <Stamp key={i} filled={i < count} order={i} stampUrl={stampUrl} />
+            ))}
+          </ol>
+        )}
       </CardContent>
 
       <CardFooter className="text-sm">
@@ -153,6 +164,35 @@ function ProgramCard({
         )}
       </CardFooter>
     </MotionCard>
+  )
+}
+
+function ProgressBar({ count, needed, pointsWord }: { count: number; needed: number; pointsWord: string }) {
+  const percent = Math.round((Math.min(count, needed) / needed) * 100)
+  return (
+    <div>
+      <p className="flex items-baseline gap-1.5">
+        <span className="font-display text-4xl font-semibold tabular-nums">{count}</span>
+        <span className="text-muted-foreground tabular-nums">
+          / {needed} {pointsWord}
+        </span>
+      </p>
+      <div
+        role="progressbar"
+        aria-valuemin={0}
+        aria-valuemax={needed}
+        aria-valuenow={count}
+        aria-label={`${count} ${pointsWord} sur ${needed}`}
+        className="mt-3 h-3 overflow-hidden rounded-full bg-primary/15"
+      >
+        <motion.div
+          className="h-full rounded-full bg-primary"
+          initial={{ width: 0 }}
+          animate={{ width: `${percent}%` }}
+          transition={{ type: 'spring', stiffness: 120, damping: 20, delay: 0.3 }}
+        />
+      </div>
+    </div>
   )
 }
 

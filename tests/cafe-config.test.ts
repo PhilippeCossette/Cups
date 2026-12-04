@@ -118,10 +118,13 @@ describe('themeToCss', () => {
 })
 
 describe('layout, copy and fonts', () => {
-  it('keeps the café order, drops unknown sections and duplicates', () => {
+  it('keeps the café order, drops unknown sections and duplicates (old { type } shape too)', () => {
     expect(
       parseLayout([{ type: 'news' }, { type: 'bogus' }, { type: 'hero' }, { type: 'news' }]),
-    ).toEqual([{ type: 'news' }, { type: 'hero' }])
+    ).toEqual([
+      { id: 'news', type: 'news', variant: 'list' },
+      { id: 'hero', type: 'hero', variant: 'centered' },
+    ])
   })
 
   it('falls back to the default layout when nothing valid is left', () => {

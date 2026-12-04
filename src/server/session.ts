@@ -40,6 +40,8 @@ export type StaffAccess = {
   cafeName: string
   cafeSlug: string
   cafeStatus: CafeStatus
+  /** Has the owner finished the setup wizard? */
+  cafeOnboarded: boolean
   userId: string
   role: StaffRole
 }
@@ -78,6 +80,7 @@ export async function resolveStaffAccess(
     cafeName: chosen.cafeName,
     cafeSlug: chosen.cafeSlug,
     cafeStatus: chosen.cafeStatus,
+    cafeOnboarded: chosen.cafeOnboardedAt !== null,
     userId,
     role,
   }

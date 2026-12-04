@@ -21,7 +21,8 @@ import {
   type CafeCopy,
   type CafeFeatures,
   type CafeTheme,
-  type Section,
+  type BlockInstance,
+  type CafeInfo,
 } from '../src/server/db/schema.ts'
 import { forCafe } from '../src/server/db/tenant.ts'
 
@@ -55,7 +56,8 @@ type SeedCafe = {
   slug: string
   name: string
   theme: CafeTheme
-  layout: Section[]
+  layout: BlockInstance[]
+  info: CafeInfo
   copy: CafeCopy
   features: CafeFeatures
   programs: SeedProgram[]
@@ -77,7 +79,28 @@ export const SEED_CAFES: SeedCafe[] = [
       fontHeading: 'Fraunces',
       fontBody: 'Inter',
     },
-    layout: [{ type: 'hero' }, { type: 'punchcard' }, { type: 'news' }],
+    layout: [
+      { id: 'hero', type: 'hero', variant: 'centered' },
+      { id: 'punchcard', type: 'punchcard', variant: 'classic' },
+      { id: 'hours', type: 'hours', variant: 'list' },
+      { id: 'news', type: 'news', variant: 'list' },
+      { id: 'social', type: 'social', variant: 'buttons' },
+    ],
+    // Placeholder info until the café sets its own from the dashboard.
+    info: {
+      about: 'Café de quartier, torréfaction locale et pâtisseries maison.',
+      address: '1 rue Exemple, Trois-Rivières, QC',
+      hours: [
+        { closed: false, open: '07:00', close: '17:00' },
+        { closed: false, open: '07:00', close: '17:00' },
+        { closed: false, open: '07:00', close: '17:00' },
+        { closed: false, open: '07:00', close: '17:00' },
+        { closed: false, open: '07:00', close: '18:00' },
+        { closed: false, open: '08:00', close: '16:00' },
+        { closed: true, open: '08:00', close: '16:00' },
+      ],
+      socials: { instagram: 'sacrecoeurcafe' },
+    },
     copy: {
       clubName: 'Le Club Sacré Cœur',
       pointsWord: 'grains',
@@ -123,7 +146,11 @@ export const SEED_CAFES: SeedCafe[] = [
       fontBody: 'Inter',
     },
     // Different order and no news module: page layout is data.
-    layout: [{ type: 'punchcard' }, { type: 'hero' }],
+    layout: [
+      { id: 'punchcard', type: 'punchcard', variant: 'compact' },
+      { id: 'hero', type: 'hero', variant: 'banner' },
+    ],
+    info: {},
     copy: {
       clubName: 'Cercle Nord',
       pointsWord: 'points',
@@ -161,8 +188,10 @@ async function seedCafe(c: SeedCafe): Promise<SeedSummary> {
   const branding = {
     name: c.name,
     status: 'active' as const, // demo cafés are published
+    onboardedAt: new Date(), // ...and already set up
     theme: c.theme,
     layout: c.layout,
+    info: c.info,
     copy: c.copy,
     features: c.features,
   }
