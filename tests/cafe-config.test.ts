@@ -8,6 +8,7 @@ import {
   parseLayout,
   parseTheme,
   themeSchema,
+  themeToCss,
   themeToCssVars,
 } from '#/lib/cafe-config'
 
@@ -90,6 +91,29 @@ describe('themeToCssVars', () => {
     const unsafe = themeToCssVars({ ...validTheme, primary: 'red;}body{display:none' })
     expect(Object.values(unsafe).join(' ')).not.toContain('display:none')
     expect(unsafe['--primary']).toBe(DEFAULT_THEME.primary)
+  })
+})
+
+describe('themeToCss', () => {
+  it('writes one :root rule with every variable', () => {
+    const css = themeToCss(validTheme)
+    expect(css.startsWith(':root{')).toBe(true)
+    expect(css.endsWith('}')).toBe(true)
+    expect(css).toContain('--primary:#B3202A')
+    expect(css).toContain('--font-heading:"Fraunces", ui-serif, Georgia, serif')
+    expect(css).toContain('--radius:1rem')
+  })
+
+  it('can never close the rule or the <style> tag early', () => {
+    const css = themeToCss({
+      ...validTheme,
+      primary: '#fff}</style><script>alert(1)</script>',
+      radius: '1rem;}body{display:none',
+      fontHeading: 'x</style>',
+    })
+    expect(css).not.toContain('<')
+    expect(css).not.toContain('display:none')
+    expect(css.indexOf('}')).toBe(css.length - 1) // the only `}` is the closing one
   })
 })
 

@@ -1,13 +1,15 @@
 /**
- * Customer app layout: loads the café from the URL slug (on the server) and wraps every
- * customer page in the café's brand (CSS variables + fonts).
- * Everything inside <Outlet /> uses theme tokens (bg-primary, bg-card...) and so picks up
- * the café's colors automatically. The dashboard never goes through this layout.
+ * Customer app layout: loads the café from the URL slug (on the server) and applies the
+ * café's brand (colors, radius, fonts) to the whole page.
+ *
+ * The brand is written as CSS variables on :root (see themeToCss), so every shadcn
+ * component (cards, buttons, dialogs drawn in portals...) picks it up automatically.
+ * The <style> tag lives inside this layout: leaving /c/... removes it, so the dashboard
+ * goes back to the plain shadcn theme.
  */
 import { createFileRoute, notFound, Outlet } from '@tanstack/react-router'
 import { MotionConfig } from 'motion/react'
-import type { CSSProperties } from 'react'
-import { googleFontsHref, themeToCssVars } from '#/lib/cafe-config'
+import { googleFontsHref, themeToCss } from '#/lib/cafe-config'
 import { getPublicCafe } from '#/server/cafe.functions'
 
 export const Route = createFileRoute('/c/$slug')({
@@ -41,16 +43,11 @@ export const Route = createFileRoute('/c/$slug')({
 
 function CafeLayout() {
   const cafe = Route.useLoaderData()
-  const cssVars = themeToCssVars(cafe.theme) // re-validated inside: only safe colors get through
 
   return (
-    <div
-      lang="fr"
-      style={cssVars as CSSProperties}
-      className="min-h-dvh bg-background font-sans text-foreground antialiased"
-    >
-      {/* When the page "bounces" past its edges on iOS, show the café's background, not white. */}
-      <style>{`html,body{background:${cssVars['--background']}}`}</style>
+    <div lang="fr" className="min-h-dvh bg-background font-sans text-foreground antialiased">
+      {/* The café's brand on :root. Values are re-validated inside themeToCss. */}
+      <style>{themeToCss(cafe.theme)}</style>
 
       {/* reducedMotion="user": respects the phone's "reduce motion" accessibility setting. */}
       <MotionConfig reducedMotion="user">

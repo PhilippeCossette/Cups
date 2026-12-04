@@ -17,6 +17,7 @@ import {
   joinCafe,
   resolveMemberAccess,
   resolveStaffAccess,
+  setMemberName,
   type PhoneUser,
 } from '#/server/session'
 import { createCafeFixture, deleteCreatedCafes, one, randomPhone, type CafeFixture } from './helpers'
@@ -202,6 +203,43 @@ describe('customer access (phone login)', () => {
       where: eq(members.phone, customer.phoneNumber!),
     })
     expect(inA).toEqual([])
+  })
+
+  it('onboarding: saving a name changes the row in THIS café only', async () => {
+    const customer = await phoneLogin(randomPhone())
+    await joinCafe(A.slug, customer)
+    await joinCafe(B.slug, customer)
+
+    const saved = await setMemberName(A.slug, customer, '  Marie   Claire ')
+    expect(saved.cafe.id).toBe(A.cafeId)
+    expect(saved.member.name).toBe('Marie Claire')
+
+    const inA = one(await forCafe(A.cafeId).select(members, { where: eq(members.phone, customer.phoneNumber!) }))
+    const inB = one(await forCafe(B.cafeId).select(members, { where: eq(members.phone, customer.phoneNumber!) }))
+    expect(inA.name).toBe('Marie Claire')
+    expect(inB.name).toBeNull() // café B never gets it without the customer confirming there
+  })
+
+  it('onboarding: saving a name at a café not joined yet joins it', async () => {
+    const customer = await phoneLogin(randomPhone())
+    const saved = await setMemberName(B.slug, customer, 'Léa')
+    expect(saved.member.cafeId).toBe(B.cafeId)
+    expect(saved.member.name).toBe('Léa')
+  })
+
+  it('onboarding: refuses invalid names and logged-out people', async () => {
+    const customer = await phoneLogin(randomPhone())
+    await expect(setMemberName(A.slug, customer, '   ')).rejects.toThrow()
+    await expect(setMemberName(A.slug, customer, 'x'.repeat(41))).rejects.toThrow()
+    await expect(setMemberName(A.slug, customer, 'Ma\u0000rie')).rejects.toThrow()
+    await expectAccessError(setMemberName(A.slug, null, 'Marie'), 'UNAUTHENTICATED')
+    await expectAccessError(setMemberName('no-such-cafe', customer, 'Marie'), 'UNAUTHENTICATED')
+  })
+
+  it('the account name is only offered as a suggestion, cleaned', async () => {
+    const customer = await phoneLogin(randomPhone())
+    expect((await resolveMemberAccess(A.slug, { ...customer, name: '' }))?.accountName).toBeNull()
+    expect((await resolveMemberAccess(A.slug, { ...customer, name: ' Éloïse ' }))?.accountName).toBe('Éloïse')
   })
 
   it('no verified phone → no customer access', async () => {

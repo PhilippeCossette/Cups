@@ -200,3 +200,20 @@ export function themeToCssVars(theme: CafeTheme): Record<string, string> {
     '--font-body': fontStack(t.fontBody),
   }
 }
+
+/**
+ * The café's brand as one CSS rule on `:root`, for a <style> tag in the café layout.
+ *
+ * Why :root and not a wrapper <div>: dialogs and popovers are drawn in a "portal"
+ * (directly under <body>), outside any wrapper. On :root, every shadcn component on
+ * the page, portals included, gets the café's colors with no extra work.
+ *
+ * Safe to put in a <style> tag: every value went through themeToCssVars, which only lets
+ * through validated colors/radius and allowlisted font stacks (no `;`, `}` or `<`).
+ */
+export function themeToCss(theme: CafeTheme): string {
+  const declarations = Object.entries(themeToCssVars(theme))
+    .map(([name, value]) => `${name}:${value}`)
+    .join(';')
+  return `:root{${declarations}}`
+}

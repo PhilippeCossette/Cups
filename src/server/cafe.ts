@@ -11,7 +11,7 @@ import {
   parseLayout,
   parseTheme,
 } from '#/lib/cafe-config'
-import type { CafeCopy, CafeFeatures, CafeTheme, Section, ThemePackName } from '#/server/db/schema'
+import type { CafeCopy, CafeFeatures, CafeTheme, Section } from '#/server/db/schema'
 import { rewardPrograms } from '#/server/db/schema'
 import { findCafeBySlug, forCafe } from '#/server/db/tenant'
 
@@ -31,7 +31,6 @@ export type PublicCafe = {
   name: string
   logoUrl: string | null
   stampUrl: string | null
-  themePack: ThemePackName
   theme: CafeTheme
   layout: Section[]
   copy: CafeCopy
@@ -55,7 +54,6 @@ export async function loadPublicCafe(slug: string): Promise<PublicCafe | null> {
     name: cafe.name,
     logoUrl: cafe.logoUrl,
     stampUrl: cafe.stampUrl,
-    themePack: cafe.themePack,
     theme: parseTheme(cafe.theme),
     layout: parseLayout(cafe.layout),
     copy: parseCopy(cafe.copy),

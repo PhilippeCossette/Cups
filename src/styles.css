@@ -5,8 +5,8 @@
 
 /*
  * Default shadcn/ui theme (zinc). This is the DASHBOARD / STAFF look and stays plain.
- * Customer pages (/c/$slug) override these same variables with each café's brand,
- * injected by the café layout. Never hardcode café colors here.
+ * Customer pages (/c/$slug) override these same variables on :root with each café's
+ * brand, injected by the café layout. Never hardcode café colors here.
  */
 :root {
   --background: oklch(1 0 0);
@@ -83,6 +83,8 @@
 
 @theme inline {
   --font-sans: var(--font-body);
+  /* `font-display` = the café's heading font (Fraunces, Space Grotesk...). */
+  --font-display: var(--font-heading);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

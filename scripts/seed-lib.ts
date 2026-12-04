@@ -1,8 +1,8 @@
 /**
  * Demo data: Sacré Cœur (our first real client) + a fake second café.
  *
- * The second café exists to PROVE the product works for many cafés: a very different
- * look, different wording, a different layout, and its data must never mix with
+ * The second café exists to PROVE the product works for many cafés: very different
+ * colors and fonts, different wording, a different block order, and its data must never mix with
  * Sacré Cœur's.
  *
  * Safe to re-run: cafés are matched by slug, programs by name, members by phone.
@@ -22,7 +22,6 @@ import {
   type CafeFeatures,
   type CafeTheme,
   type Section,
-  type ThemePackName,
 } from '../src/server/db/schema.ts'
 import { forCafe } from '../src/server/db/tenant.ts'
 
@@ -55,7 +54,6 @@ type SeedMember = {
 type SeedCafe = {
   slug: string
   name: string
-  themePack: ThemePackName
   theme: CafeTheme
   layout: Section[]
   copy: CafeCopy
@@ -68,7 +66,6 @@ export const SEED_CAFES: SeedCafe[] = [
   {
     slug: 'sacre-coeur',
     name: 'Sacré Cœur Café',
-    themePack: 'cozy',
     theme: {
       // Their brand is red. #B3202A is a placeholder deep café red: swap in their exact hex.
       primary: '#B3202A',
@@ -114,7 +111,6 @@ export const SEED_CAFES: SeedCafe[] = [
   {
     slug: 'cafe-test-nord',
     name: 'Café Test Nord',
-    themePack: 'minimal',
     theme: {
       // Deliberately the opposite of Sacré Cœur: dark, cool, sharp corners.
       primary: '#7DD3FC',
@@ -164,7 +160,6 @@ async function seedCafe(c: SeedCafe): Promise<SeedSummary> {
   // 1. The café row itself: insert, or update it if the slug already exists.
   const branding = {
     name: c.name,
-    themePack: c.themePack,
     theme: c.theme,
     layout: c.layout,
     copy: c.copy,

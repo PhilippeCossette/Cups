@@ -1,17 +1,45 @@
+/**
+ * Punch card block: one card per reward program, with animated stamps.
+ * shadcn components + theme tokens only: colors, radius and fonts come from the café.
+ */
 import { Coffee, Gift, Smartphone } from 'lucide-react'
 import { motion } from 'motion/react'
+import { Badge } from '#/components/ui/badge'
+import { Button } from '#/components/ui/button'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from '#/components/ui/card'
 import type { PublicProgram } from '#/server/cafe'
-import type { PunchCardProps } from '../registry'
+
+export type PunchCardProps = {
+  programs: PublicProgram[]
+  /** The café's word for points, e.g. "grains". */
+  pointsWord: string
+  stampUrl: string | null
+  /**
+   * Stamps per program id for the current member. Undefined = nobody is logged in,
+   * so the card shows an empty "log in" state.
+   */
+  progress?: Record<string, number>
+  /** Rewards waiting to be used, per program id (only when logged in). */
+  rewardsAvailable?: Record<string, number>
+  /** Opens phone login. The block only shows the button; the page owns the login flow. */
+  onLogin?: () => void
+}
 
 /** Columns for the stamp grid: 9 stamps → 5 + 4, 8 → 4 + 4, 5 → one row of 5. */
 function columnsFor(needed: number) {
   return needed <= 5 ? needed : Math.min(5, Math.ceil(needed / 2))
 }
 
-const cardEnter = {
-  initial: { opacity: 0, y: 20 },
-  animate: { opacity: 1, y: 0 },
-}
+const enter = { initial: { opacity: 0, y: 20 }, animate: { opacity: 1, y: 0 } }
+const MotionCard = motion.create(Card)
 
 export function PunchCard({
   programs,
@@ -25,17 +53,14 @@ export function PunchCard({
 
   return (
     <section aria-labelledby="punchcard-title" className="space-y-4">
-      <h2
-        id="punchcard-title"
-        className="font-(family-name:--font-heading) text-xl font-semibold tracking-tight"
-      >
+      <h2 id="punchcard-title" className="font-display text-xl font-semibold tracking-tight">
         {programs.length > 1 ? 'Tes cartes' : 'Ta carte'}
       </h2>
 
       {programs.length === 0 ? (
-        <p className="rounded-xl border border-dashed bg-card p-6 text-center text-sm text-muted-foreground">
-          Le programme de fidélité arrive bientôt.
-        </p>
+        <Card className="border-dashed py-6 text-center text-sm text-muted-foreground shadow-none">
+          <CardContent>Le programme de fidélité arrive bientôt.</CardContent>
+        </Card>
       ) : (
         programs.map((program, index) => (
           <ProgramCard
@@ -81,51 +106,53 @@ function ProgramCard({
   const ready = loggedIn && (rewards > 0 || remaining <= 0)
 
   return (
-    <motion.article
-      {...cardEnter}
+    <MotionCard
+      {...enter}
       transition={{ type: 'spring', stiffness: 220, damping: 26, delay: 0.08 + index * 0.08 }}
-      className="rounded-xl border bg-card p-5 text-card-foreground shadow-sm"
+      className="gap-5"
     >
-      <header className="flex items-start justify-between gap-3">
-        <div>
-          <h3 className="font-(family-name:--font-heading) text-lg font-semibold">{program.name}</h3>
-          <p className="mt-0.5 flex items-center gap-1.5 text-sm text-muted-foreground">
-            <Gift className="size-3.5" aria-hidden />
-            {program.reward}
-          </p>
-        </div>
+      <CardHeader>
+        <CardTitle className="font-display text-lg">{program.name}</CardTitle>
+        <CardDescription className="flex items-center gap-1.5">
+          <Gift className="size-3.5" aria-hidden />
+          {program.reward}
+        </CardDescription>
         {loggedIn && (
-          <span className="shrink-0 rounded-full bg-secondary px-2.5 py-1 text-sm font-semibold text-secondary-foreground tabular-nums">
-            {count}/{program.needed}
-          </span>
+          <CardAction>
+            <Badge variant="secondary" className="rounded-full px-2.5 py-1 text-sm tabular-nums">
+              {count}/{program.needed}
+            </Badge>
+          </CardAction>
         )}
-      </header>
+      </CardHeader>
 
-      <ol
-        aria-label={`${count} ${pointsWord} sur ${program.needed}`}
-        className="mt-5 grid gap-3"
-        style={{ gridTemplateColumns: `repeat(${columnsFor(program.needed)}, minmax(0, 1fr))` }}
-      >
-        {Array.from({ length: program.needed }, (_, i) => (
-          <Stamp key={i} filled={i < count} order={i} stampUrl={stampUrl} />
-        ))}
-      </ol>
+      <CardContent>
+        <ol
+          aria-label={`${count} ${pointsWord} sur ${program.needed}`}
+          className="grid gap-3"
+          style={{ gridTemplateColumns: `repeat(${columnsFor(program.needed)}, minmax(0, 1fr))` }}
+        >
+          {Array.from({ length: program.needed }, (_, i) => (
+            <Stamp key={i} filled={i < count} order={i} stampUrl={stampUrl} />
+          ))}
+        </ol>
+      </CardContent>
 
-      <p className="mt-5 text-sm">
+      <CardFooter className="text-sm">
         {ready ? (
           <span className="font-semibold text-primary">Récompense prête : {program.reward}!</span>
         ) : loggedIn ? (
-          <>
+          <span>
             Encore <strong className="tabular-nums">{remaining}</strong> {pointsWord} avant :{' '}
             {program.reward}
-          </>
+          </span>
         ) : (
           <span className="text-muted-foreground">
             {program.needed} {pointsWord} = {program.reward}
           </span>
         )}
-      </p>
-    </motion.article>
+      </CardFooter>
+    </MotionCard>
   )
 }
 
@@ -153,23 +180,26 @@ function Stamp({ filled, order, stampUrl }: { filled: boolean; order: number; st
 
 function LoginPrompt({ pointsWord, onLogin }: { pointsWord: string; onLogin?: () => void }) {
   return (
-    <motion.div
-      {...cardEnter}
+    <MotionCard
+      {...enter}
       transition={{ type: 'spring', stiffness: 220, damping: 26, delay: 0.3 }}
-      className="rounded-xl bg-secondary p-5 text-center text-secondary-foreground"
+      className="gap-4 border-transparent bg-secondary text-center text-secondary-foreground shadow-none"
     >
-      <Smartphone className="mx-auto size-6 text-primary" aria-hidden />
-      <p className="mt-2 font-medium">Connecte-toi pour voir tes {pointsWord}</p>
-      <p className="mt-1 text-sm text-muted-foreground">Avec ton numéro de téléphone, sans mot de passe.</p>
-      <motion.button
-        type="button"
-        onClick={onLogin}
-        disabled={!onLogin}
-        whileTap={{ scale: 0.97 }}
-        className="mt-4 h-12 w-full rounded-full bg-primary font-semibold text-primary-foreground transition-opacity disabled:opacity-60"
-      >
-        Me connecter
-      </motion.button>
-    </motion.div>
+      <CardHeader className="justify-items-center">
+        <Smartphone className="size-6 text-primary" aria-hidden />
+        <CardTitle>Connecte-toi pour voir tes {pointsWord}</CardTitle>
+        <CardDescription>Avec ton numéro de téléphone, sans mot de passe.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <Button
+          size="lg"
+          onClick={onLogin}
+          disabled={!onLogin}
+          className="h-12 w-full rounded-full text-base font-semibold transition-transform active:scale-[0.97]"
+        >
+          Me connecter
+        </Button>
+      </CardContent>
+    </MotionCard>
   )
 }

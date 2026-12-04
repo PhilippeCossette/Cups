@@ -62,7 +62,6 @@ describe('loadPublicCafe', () => {
         'slug',
         'stampUrl',
         'theme',
-        'themePack',
       ].sort(),
     )
     expect(JSON.stringify(cafe)).not.toContain(A.cafeId)

@@ -15,6 +15,13 @@
       "when": 1796357375203,
       "tag": "0001_auth",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796362018257,
+      "tag": "0002_keen_wiccan",
+      "breakpoints": true
     }
   ]
 }

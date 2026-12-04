@@ -23,7 +23,7 @@ I build a feature once and every café gets it. A café's look and settings are 
    - Can add a branded pass to Apple Wallet / Google Wallet.
    - After linking their card once, earns points automatically when they pay at the café.
 2. **Café owner**: uses the dashboard.
-   - Sets their branding (logo, stamp image, colors, fonts, theme pack, wording).
+   - Sets their branding (logo, stamp image, colors, radius, fonts, wording, block order).
    - Creates reward programs (e.g. "buy 9 coffees, 10th free", "buy 5 bags, get 1").
    - Turns modules on/off (news, membership club...) and posts news.
    - Sees members and activity. Connects their Square account.
@@ -108,11 +108,12 @@ If any box can't be ticked, say so clearly instead of finishing silently.
 
 ## 5. Customization rules (how cafés feel custom without forking)
 
-- **Theme**: the `/c/$slug` layout injects the café's theme as CSS variables (`--primary`, `--primary-foreground`, `--background`, `--foreground`, `--card`, `--radius`, `--font-heading`, body font). shadcn components inherit them automatically.
-  In customer components, **never hardcode colors or fonts**. Use theme tokens (`bg-primary`, `bg-card`, `var(--font-heading)`...).
-- **Theme packs** live in `src/themes/<pack>/` and all export the same components (`Hero`, `PunchCard`, `News`, ...) with the props defined in `src/themes/registry.ts`.
-  A pack is a different layout + motion personality. Same props, different look. Café picks a pack in its settings.
-- **Page layout is data**: `cafes.layout` is an ordered list of sections (`hero`, `punchcard`, `news`, ...). A module a café doesn't use is simply not in its list.
+- **Brand = colors + radius + fonts, nothing more.** Every café uses the same blocks; there are no theme packs.
+  The `/c/$slug` layout writes the café's brand as CSS variables on `:root` (`--primary`, `--primary-foreground`, `--background`, `--foreground`, `--card`, `--radius`, `--font-heading`, `--font-body`, plus derived ones like `--muted`, `--border`). shadcn components, including dialogs drawn in portals, inherit them automatically.
+  In customer components, **never hardcode colors or fonts**. Use theme tokens (`bg-primary`, `bg-card`, `text-muted-foreground`, `font-display` for the heading font...).
+- **Blocks** live in `src/blocks/` (`Hero`, `PunchCard`, `News`, ...). Each block is built from **shadcn/ui components** (`Card`, `Button`, `Badge`, `Dialog`...), styled only with theme tokens, and declares its own props.
+  A new block = a new file in `src/blocks/` + a new section type in `cafes.layout`.
+- **Page layout is data**: `cafes.layout` is an ordered list of blocks (`hero`, `punchcard`, `news`, ...). A block a café doesn't use is simply not in its list.
 - **Copy is data**: club name, points word ("grains"), welcome text come from `cafes.copy`. No café-specific hardcoded strings.
 - **Reward programs are generic**: `{ counts: "category:coffee", needed: 9, reward: "1 café gratuit" }`. Never write logic specific to one café.
 - **Feature flags**: `cafes.features` decides which modules are on.
@@ -126,8 +127,8 @@ If any box can't be ticked, say so clearly instead of finishing silently.
 ```
 src/
   routes/
-    c/$slug.tsx            ← customer layout: loads café, injects brand
-    c/$slug/index.tsx      ← customer home: renders sections with the café's pack
+    c/$slug.tsx            ← customer layout: loads café, injects brand on :root
+    c/$slug/index.tsx      ← customer home: renders the café's blocks in its order
     dashboard/...          ← owner dashboard (plain shadcn)
     staff/...              ← staff scan page (plain shadcn)
     api/square/webhook.ts  ← Square webhook (server route)
@@ -140,12 +141,11 @@ src/
     cafe.ts                ← resolve current café (slug/domain/org)
     rewards.ts             ← reward program engine (pure functions)
     matching.ts            ← payment ↔ member matching (pure functions)
-  themes/
-    registry.ts
-    cozy/
-    minimal/
+  blocks/                  ← customer page blocks (Hero, PunchCard, News...), shadcn + theme tokens
   overrides/               ← rare per-café components (ask first)
   components/ui/           ← shadcn
+  components/customer/     ← customer UI that isn't a block (phone login, onboarding)
+  lib/cafe-config.ts       ← brand validation + theme → CSS variables
 tests/
 ```
 
@@ -181,15 +181,16 @@ Keep business logic (rewards, matching) in **pure functions** so it's easy to te
 ## 9. Build order / status
 
 Phase 1: foundation (no Square yet)
-- [ ] Project setup: TanStack Start, TS strict, Tailwind v4, shadcn, Drizzle + Neon, Vitest, Sentry
-- [ ] Schema: `cafes`, `members`, `reward_programs`, `member_progress`
-- [ ] `forCafe(cafeId)` helper + isolation tests 🔒
-- [ ] Seed Sacré Cœur + a second fake café (to prove theming/isolation)
-- [ ] `/c/$slug` branded layout + `cozy` theme pack (Hero, PunchCard with Motion, News)
-- [ ] Reward engine (pure functions) + tests
+- [x] Project setup: TanStack Start, TS strict, Tailwind v4, shadcn, Drizzle + Neon, Vitest, Sentry
+- [x] Schema: `cafes`, `members`, `reward_programs`, `member_progress`
+- [x] `forCafe(cafeId)` helper + isolation tests 🔒
+- [x] Seed Sacré Cœur + a second fake café (to prove theming/isolation)
+- [x] `/c/$slug` branded layout + blocks (Hero, PunchCard with Motion, News)
+- [x] Reward engine (pure functions) + tests
 
 Phase 2: accounts
-- [ ] Better Auth: café organizations (owner/staff), customer phone login
+- [x] Better Auth: café organizations (owner/staff), customer phone login
+- [x] Customer onboarding: first name after the first SMS login
 - [ ] Dashboard: branding editor, reward programs, members list
 
 Phase 3: Square
@@ -201,4 +202,4 @@ Phase 3: Square
 Phase 4: polish
 - [ ] Wallet passes (Apple + Google)
 - [ ] PWA manifest per café, SMS notifications
-- [ ] Second theme pack (`minimal`), custom domains
+- [ ] More blocks, custom domains

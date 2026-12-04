@@ -14,6 +14,7 @@
  */
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { eq } from 'drizzle-orm'
+import { cleanMemberName, memberNameSchema } from '../lib/member-name.ts'
 import { auth } from './auth.ts'
 import { members } from './db/schema.ts'
 import { findCafeBySlug, forCafe, listStaffCafes, type Cafe } from './db/tenant.ts'
@@ -97,11 +98,18 @@ export type MemberAccess = {
   /** This person's row in THIS café, or null if they never joined it. */
   member: typeof members.$inferSelect | null
   phone: string
+  /**
+   * The first name saved on the person's ACCOUNT (from any café), or null.
+   * Only used to pre-fill the onboarding field: it is never copied into a café's
+   * member row without the customer confirming it there.
+   */
+  accountName: string | null
 }
 
 /** The parts of a Better Auth user we rely on for customers. */
 export type PhoneUser = {
   id: string
+  name?: string | null
   phoneNumber?: string | null
   phoneNumberVerified?: boolean | null
 }
@@ -130,7 +138,7 @@ export async function resolveMemberAccess(
     where: eq(members.phone, phone),
     limit: 1,
   })
-  return { cafe, member: member ?? null, phone }
+  return { cafe, member: member ?? null, phone, accountName: cleanMemberName(user?.name) }
 }
 
 /**
@@ -153,6 +161,39 @@ export async function joinCafe(
     if ((code.code ?? code.cause?.code) === '23505') return resolveMemberAccess(slug, user)
     throw error
   }
+}
+
+/**
+ * Saves the customer's first name on their member row in THIS café (onboarding).
+ * Joins the café first if needed. The name is checked again here, even though the
+ * server function already validated it: this function must be safe on its own.
+ */
+export async function setMemberName(
+  slug: string,
+  user: PhoneUser | null | undefined,
+  rawName: string,
+): Promise<MemberAccess & { member: typeof members.$inferSelect }> {
+  const name = memberNameSchema.parse(rawName)
+  const access = await joinCafe(slug, user)
+  if (!access?.member) throw new AccessError('UNAUTHENTICATED', 'Not logged in')
+
+  // 🔒 cafe.id comes from the slug (server side), member.id from the verified phone.
+  const [updated] = await forCafe(access.cafe.id).update(
+    members,
+    { name },
+    eq(members.id, access.member.id),
+  )
+  return { ...access, member: updated ?? { ...access.member, name } }
+}
+
+/** For the onboarding step: saves the name at this café, and on the person's account. */
+export async function saveCurrentMemberName(slug: string, name: string) {
+  const headers = getRequestHeaders() as unknown as Headers
+  const session = await auth.api.getSession({ headers })
+  const access = await setMemberName(slug, session?.user, name)
+  // Kept on the account only to PRE-FILL the field at the next café they join.
+  await auth.api.updateUser({ body: { name: access.member.name ?? name }, headers })
+  return access
 }
 
 /** For customer server functions: the logged-in customer at this café, or null. */

@@ -27,8 +27,6 @@ const timestamps = {
 
 /* ───────────── JSON types ───────────── */
 
-export type ThemePackName = "cozy" | "minimal"
-
 export type CafeTheme = {
   primary: string
   primaryForeground: string
@@ -71,7 +69,6 @@ export const cafes = pgTable("cafes", {
   name: text("name").notNull(),
   logoUrl: text("logo_url"),
   stampUrl: text("stamp_url"),
-  themePack: text("theme_pack").$type<ThemePackName>().notNull().default("cozy"),
   theme: jsonb("theme").$type<CafeTheme>().notNull(),
   layout: jsonb("layout")
     .$type<Section[]>()
