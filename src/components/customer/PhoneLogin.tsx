@@ -1,6 +1,6 @@
 /**
  * Customer phone login: number → SMS code → logged in. A shadcn Dialog; colors, radius
- * and fonts come from the café (its brand is on :root, see routes/c/$slug.tsx).
+ * and fonts come from the café (its brand is on :root, see routes/$slug.tsx).
  *
  * In development the code is printed in the terminal running `npm run dev`.
  */

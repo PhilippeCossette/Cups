@@ -4,7 +4,7 @@
  *
  * The brand is written as CSS variables on :root (see themeToCss), so every shadcn
  * component (cards, buttons, dialogs drawn in portals...) picks it up automatically.
- * The <style> tag lives inside this layout: leaving /c/... removes it, so the dashboard
+ * The <style> tag lives inside this layout: leaving /<slug> removes it, so the dashboard
  * goes back to the plain shadcn theme.
  */
 import { createFileRoute, notFound, Outlet } from '@tanstack/react-router'
@@ -12,7 +12,7 @@ import { MotionConfig } from 'motion/react'
 import { googleFontsHref, themeToCss } from '#/lib/cafe-config'
 import { getPublicCafe } from '#/server/cafe.functions'
 
-export const Route = createFileRoute('/c/$slug')({
+export const Route = createFileRoute('/$slug')({
   // `?preview=<signed token>` → the owner's phone can view a draft (QR code in onboarding).
   validateSearch: (search: Record<string, unknown>): { preview?: string } =>
     typeof search.preview === 'string' && search.preview.length <= 300 ? { preview: search.preview } : {},

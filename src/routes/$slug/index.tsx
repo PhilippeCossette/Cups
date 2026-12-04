@@ -13,9 +13,9 @@ import { PhoneLogin } from '#/components/customer/PhoneLogin'
 import { authClient, formatPhone } from '#/lib/auth-client'
 import { getMyCard, joinMyCafe } from '#/server/member.functions'
 
-const cafeRoute = getRouteApi('/c/$slug')
+const cafeRoute = getRouteApi('/$slug')
 
-export const Route = createFileRoute('/c/$slug/')({
+export const Route = createFileRoute('/$slug/')({
   // `?apercu=7` → DEV-ONLY preview of a card with 7 stamps (see below).
   validateSearch: (search: Record<string, unknown>): { apercu?: number } => {
     const n = Number(search.apercu)

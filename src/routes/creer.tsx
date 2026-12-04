@@ -42,6 +42,10 @@ function CreateCafePage() {
   const [slugStatus, setSlugStatus] = useState<SlugStatus>({ state: 'idle' })
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  // The site's own address, shown before the link (e.g. "localhost:3000/"). Read after
+  // the first render: the server doesn't know which host the visitor typed.
+  const [host, setHost] = useState('')
+  useEffect(() => setHost(window.location.host), [])
 
   // Live availability check, 400 ms after the last keystroke.
   useEffect(() => {
@@ -128,7 +132,7 @@ function CreateCafePage() {
         <div className="space-y-2">
           <Label htmlFor="cafe-slug">Lien de ton app</Label>
           <div className="flex items-center rounded-md border border-input shadow-xs focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50">
-            <span className="pl-3 text-sm text-muted-foreground select-none">/c/</span>
+            <span className="pl-3 text-sm text-muted-foreground select-none">{host}/</span>
             <Input
               id="cafe-slug"
               value={slug}

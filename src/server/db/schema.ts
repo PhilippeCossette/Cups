@@ -85,7 +85,7 @@ export const stampSourceEnum = pgEnum("stamp_source", ["square", "staff", "qr_li
 
 /**
  * draft     → being set up by its owner; hidden from the public (only its staff can preview it)
- * active    → published (subscription paid); visible at /c/<slug>
+ * active    → published (subscription paid); visible at /<slug>
  * suspended → was active, subscription stopped; hidden again
  */
 export const cafeStatusEnum = pgEnum("cafe_status", ["draft", "active", "suspended"])

@@ -10,20 +10,25 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SlugRouteImport } from './routes/$slug'
 import { Route as ConnexionRouteImport } from './routes/connexion'
 import { Route as CreerRouteImport } from './routes/creer'
 import { Route as InscriptionRouteImport } from './routes/inscription'
 import { Route as MotDePasseOublieRouteImport } from './routes/mot-de-passe-oublie'
 import { Route as ReinitialiserRouteImport } from './routes/reinitialiser'
-import { Route as CSlugRouteImport } from './routes/c/$slug'
+import { Route as SlugIndexRouteImport } from './routes/$slug/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardBienvenueRouteImport } from './routes/dashboard/bienvenue'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
-import { Route as CSlugIndexRouteImport } from './routes/c/$slug/index'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SlugRoute = SlugRouteImport.update({
+  id: '/$slug',
+  path: '/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConnexionRoute = ConnexionRouteImport.update({
@@ -51,10 +56,10 @@ const ReinitialiserRoute = ReinitialiserRouteImport.update({
   path: '/reinitialiser',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CSlugRoute = CSlugRouteImport.update({
-  id: '/c/$slug',
-  path: '/c/$slug',
-  getParentRoute: () => rootRouteImport,
+const SlugIndexRoute = SlugIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SlugRoute,
 } as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/dashboard/',
@@ -71,24 +76,19 @@ const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   path: '/api/auth/$',
   getParentRoute: () => rootRouteImport,
 } as any)
-const CSlugIndexRoute = CSlugIndexRouteImport.update({
-  id: '/',
-  path: '/',
-  getParentRoute: () => CSlugRoute,
-} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/$slug': typeof SlugRouteWithChildren
   '/connexion': typeof ConnexionRoute
   '/creer': typeof CreerRoute
   '/inscription': typeof InscriptionRoute
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
   '/reinitialiser': typeof ReinitialiserRoute
-  '/c/$slug': typeof CSlugRouteWithChildren
   '/dashboard/bienvenue': typeof DashboardBienvenueRoute
+  '/$slug/': typeof SlugIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/c/$slug/': typeof CSlugIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -98,38 +98,38 @@ export interface FileRoutesByTo {
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
   '/reinitialiser': typeof ReinitialiserRoute
   '/dashboard/bienvenue': typeof DashboardBienvenueRoute
+  '/$slug': typeof SlugIndexRoute
   '/dashboard': typeof DashboardIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/c/$slug': typeof CSlugIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/$slug': typeof SlugRouteWithChildren
   '/connexion': typeof ConnexionRoute
   '/creer': typeof CreerRoute
   '/inscription': typeof InscriptionRoute
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
   '/reinitialiser': typeof ReinitialiserRoute
-  '/c/$slug': typeof CSlugRouteWithChildren
   '/dashboard/bienvenue': typeof DashboardBienvenueRoute
+  '/$slug/': typeof SlugIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
-  '/c/$slug/': typeof CSlugIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/$slug'
     | '/connexion'
     | '/creer'
     | '/inscription'
     | '/mot-de-passe-oublie'
     | '/reinitialiser'
-    | '/c/$slug'
     | '/dashboard/bienvenue'
+    | '/$slug/'
     | '/dashboard/'
     | '/api/auth/$'
-    | '/c/$slug/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -139,32 +139,32 @@ export interface FileRouteTypes {
     | '/mot-de-passe-oublie'
     | '/reinitialiser'
     | '/dashboard/bienvenue'
+    | '/$slug'
     | '/dashboard'
     | '/api/auth/$'
-    | '/c/$slug'
   id:
     | '__root__'
     | '/'
+    | '/$slug'
     | '/connexion'
     | '/creer'
     | '/inscription'
     | '/mot-de-passe-oublie'
     | '/reinitialiser'
-    | '/c/$slug'
     | '/dashboard/bienvenue'
+    | '/$slug/'
     | '/dashboard/'
     | '/api/auth/$'
-    | '/c/$slug/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  SlugRoute: typeof SlugRouteWithChildren
   ConnexionRoute: typeof ConnexionRoute
   CreerRoute: typeof CreerRoute
   InscriptionRoute: typeof InscriptionRoute
   MotDePasseOublieRoute: typeof MotDePasseOublieRoute
   ReinitialiserRoute: typeof ReinitialiserRoute
-  CSlugRoute: typeof CSlugRouteWithChildren
   DashboardBienvenueRoute: typeof DashboardBienvenueRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
@@ -177,6 +177,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/$slug': {
+      id: '/$slug'
+      path: '/$slug'
+      fullPath: '/$slug'
+      preLoaderRoute: typeof SlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/connexion': {
@@ -214,12 +221,12 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ReinitialiserRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/c/$slug': {
-      id: '/c/$slug'
-      path: '/c/$slug'
-      fullPath: '/c/$slug'
-      preLoaderRoute: typeof CSlugRouteImport
-      parentRoute: typeof rootRouteImport
+    '/$slug/': {
+      id: '/$slug/'
+      path: '/'
+      fullPath: '/$slug/'
+      preLoaderRoute: typeof SlugIndexRouteImport
+      parentRoute: typeof SlugRoute
     }
     '/dashboard/': {
       id: '/dashboard/'
@@ -242,34 +249,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAuthSplatRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/c/$slug/': {
-      id: '/c/$slug/'
-      path: '/'
-      fullPath: '/c/$slug/'
-      preLoaderRoute: typeof CSlugIndexRouteImport
-      parentRoute: typeof CSlugRoute
-    }
   }
 }
 
-interface CSlugRouteChildren {
-  CSlugIndexRoute: typeof CSlugIndexRoute
+interface SlugRouteChildren {
+  SlugIndexRoute: typeof SlugIndexRoute
 }
 
-const CSlugRouteChildren: CSlugRouteChildren = {
-  CSlugIndexRoute: CSlugIndexRoute,
+const SlugRouteChildren: SlugRouteChildren = {
+  SlugIndexRoute: SlugIndexRoute,
 }
 
-const CSlugRouteWithChildren = CSlugRoute._addFileChildren(CSlugRouteChildren)
+const SlugRouteWithChildren = SlugRoute._addFileChildren(SlugRouteChildren)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  SlugRoute: SlugRouteWithChildren,
   ConnexionRoute: ConnexionRoute,
   CreerRoute: CreerRoute,
   InscriptionRoute: InscriptionRoute,
   MotDePasseOublieRoute: MotDePasseOublieRoute,
   ReinitialiserRoute: ReinitialiserRoute,
-  CSlugRoute: CSlugRouteWithChildren,
   DashboardBienvenueRoute: DashboardBienvenueRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,

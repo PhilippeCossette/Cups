@@ -110,7 +110,7 @@ export function forCafe(cafeId: string): CafeDb {
 export const cafeSlugSchema = slugFormatSchema
 
 /**
- * Finds a café by its public slug (customer app: `/c/$slug`).
+ * Finds a café by its public slug (customer app: `/$slug`).
  * This is how the customer app RESOLVES which café it is serving; the returned
  * `id` is then the server-side cafeId to pass to forCafe(). Returns undefined for an
  * unknown or malformed slug (no query is run for a malformed one).

@@ -6,7 +6,7 @@
 import { randomUUID } from 'node:crypto'
 import { eq, inArray } from 'drizzle-orm'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { newCafeSlugSchema, slugify } from '#/lib/slug'
+import { cafePath, newCafeSlugSchema, slugify } from '#/lib/slug'
 import { addUserToCafe } from '#/server/admin'
 import { auth, isReservedEmail, lastDevCode } from '#/server/auth'
 import { loadPublicCafe } from '#/server/cafe'
@@ -113,6 +113,22 @@ describe('café links (pure)', () => {
       expect(newCafeSlugSchema.safeParse(bad).success, bad).toBe(false)
     }
     expect(newCafeSlugSchema.safeParse('cafe-du-coin').success).toBe(true)
+  })
+
+  it('refuses the names of our own pages, since cafés live at the root (ADR-0001)', () => {
+    const ourPages = [
+      'connexion', 'inscription', 'creer', 'mot-de-passe-oublie', 'reinitialiser', 'staff', 'api',
+      'tarifs', 'prix', 'a-propos', 'contact', 'faq', 'conditions', 'confidentialite', 'legal',
+      'fr', 'en', 'c',
+    ]
+    for (const page of ourPages) {
+      expect(newCafeSlugSchema.safeParse(page).success, page).toBe(false)
+    }
+  })
+
+  it('cafePath builds the root link, with an optional encoded preview token', () => {
+    expect(cafePath('sacre-coeur')).toBe('/sacre-coeur')
+    expect(cafePath('sacre-coeur', 'a+b/c=')).toBe('/sacre-coeur?preview=a%2Bb%2Fc%3D')
   })
 
   it('isReservedEmail spots .invalid addresses only', () => {
