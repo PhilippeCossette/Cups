@@ -1,0 +1,28 @@
+/**
+ * Dashboard / staff server functions.
+ * Each one starts with requireStaff(): it resolves the café from the session and checks
+ * the role. Nothing here accepts a café id from the browser.
+ */
+import { createServerFn } from '@tanstack/react-start'
+import { AccessError, requireStaff, type StaffRole } from './session'
+
+export type StaffContext =
+  | { ok: true; cafeName: string; cafeSlug: string; role: StaffRole }
+  | { ok: false; reason: 'UNAUTHENTICATED' | 'FORBIDDEN' }
+
+/**
+ * Who is logged in to the dashboard, and for which café. The page uses this to decide
+ * between "show the dashboard", "go to login" and "no access".
+ */
+export const getStaffContext = createServerFn({ method: 'GET' }).handler(
+  async (): Promise<StaffContext> => {
+    try {
+      const access = await requireStaff(['owner', 'staff'])
+      // Only what the page needs: no ids leave the server.
+      return { ok: true, cafeName: access.cafeName, cafeSlug: access.cafeSlug, role: access.role }
+    } catch (error) {
+      if (error instanceof AccessError) return { ok: false, reason: error.code }
+      throw error // a real bug: let Sentry see it
+    }
+  },
+)

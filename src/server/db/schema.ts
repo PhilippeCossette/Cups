@@ -1,0 +1,202 @@
+import { sql } from "drizzle-orm"
+import {
+  pgTable,
+  pgEnum,
+  uuid,
+  text,
+  integer,
+  boolean,
+  jsonb,
+  timestamp,
+  index,
+  uniqueIndex,
+  unique,
+  foreignKey,
+  check,
+} from "drizzle-orm/pg-core"
+
+/* ───────────── Shared ───────────── */
+
+const timestamps = {
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true })
+    .defaultNow()
+    .notNull()
+    .$onUpdate(() => new Date()),
+}
+
+/* ───────────── JSON types ───────────── */
+
+export type ThemePackName = "cozy" | "minimal"
+
+export type CafeTheme = {
+  primary: string
+  primaryForeground: string
+  background: string
+  foreground: string
+  card: string
+  radius: string
+  fontHeading: string
+  fontBody: string
+}
+
+export type CafeCopy = {
+  clubName: string
+  pointsWord: string
+  welcome: string
+}
+
+export type Section = { type: "hero" } | { type: "punchcard" } | { type: "news" }
+
+export type CafeFeatures = {
+  news?: boolean
+  walletPass?: boolean
+  sms?: boolean
+}
+
+/* ───────────── Enums ───────────── */
+
+export const countTypeEnum = pgEnum("count_type", ["any_purchase", "category", "item"])
+
+export const stampEventTypeEnum = pgEnum("stamp_event_type", ["earn", "redeem", "adjust"])
+
+export const stampSourceEnum = pgEnum("stamp_source", ["square", "staff", "qr_link", "system"])
+
+/* ───────────── cafes (the tenant itself) ───────────── */
+
+export const cafes = pgTable("cafes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: text("organization_id").unique(), // Better Auth organization
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  logoUrl: text("logo_url"),
+  stampUrl: text("stamp_url"),
+  themePack: text("theme_pack").$type<ThemePackName>().notNull().default("cozy"),
+  theme: jsonb("theme").$type<CafeTheme>().notNull(),
+  layout: jsonb("layout")
+    .$type<Section[]>()
+    .notNull()
+    .default([{ type: "hero" }, { type: "punchcard" }]),
+  copy: jsonb("copy").$type<CafeCopy>().notNull(),
+  features: jsonb("features").$type<CafeFeatures>().notNull().default({}),
+  ...timestamps,
+})
+
+/* ───────────── members ───────────── */
+
+export const members = pgTable(
+  "members",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cafeId: uuid("cafe_id")
+      .notNull()
+      .references(() => cafes.id, { onDelete: "cascade" }),
+    phone: text("phone").notNull(), // E.164, e.g. +18195551234
+    name: text("name"),
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex("members_cafe_phone_uq").on(t.cafeId, t.phone),
+    unique("members_id_cafe_uq").on(t.id, t.cafeId), // target for composite FKs 🔒
+  ]
+)
+
+/* ───────────── reward_programs ───────────── */
+
+export const rewardPrograms = pgTable(
+  "reward_programs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cafeId: uuid("cafe_id")
+      .notNull()
+      .references(() => cafes.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    countType: countTypeEnum("count_type").notNull().default("any_purchase"),
+    countRef: text("count_ref"), // Square catalog category/item ID; null for any_purchase
+    needed: integer("needed").notNull(),
+    reward: text("reward").notNull(),
+    active: boolean("active").notNull().default(true),
+    sortOrder: integer("sort_order").notNull().default(0),
+    ...timestamps,
+  },
+  (t) => [
+    index("reward_programs_cafe_idx").on(t.cafeId),
+    unique("reward_programs_id_cafe_uq").on(t.id, t.cafeId), // target for composite FKs 🔒
+    check("reward_programs_needed_positive", sql`${t.needed} > 0`),
+    check(
+      "reward_programs_count_ref_required",
+      sql`${t.countType} = 'any_purchase' OR ${t.countRef} IS NOT NULL`
+    ),
+  ]
+)
+
+/* ───────────── member_progress (cache of totals) ───────────── */
+
+export const memberProgress = pgTable(
+  "member_progress",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cafeId: uuid("cafe_id")
+      .notNull()
+      .references(() => cafes.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id").notNull(),
+    programId: uuid("program_id").notNull(),
+    count: integer("count").notNull().default(0),
+    rewardsAvailable: integer("rewards_available").notNull().default(0),
+    updatedAt: timestamps.updatedAt,
+  },
+  (t) => [
+    uniqueIndex("member_progress_member_program_uq").on(t.memberId, t.programId),
+    index("member_progress_cafe_idx").on(t.cafeId),
+    // 🔒 member and program must belong to the same café as this row
+    foreignKey({
+      name: "member_progress_member_same_cafe_fk",
+      columns: [t.memberId, t.cafeId],
+      foreignColumns: [members.id, members.cafeId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "member_progress_program_same_cafe_fk",
+      columns: [t.programId, t.cafeId],
+      foreignColumns: [rewardPrograms.id, rewardPrograms.cafeId],
+    }).onDelete("cascade"),
+    check("member_progress_count_non_negative", sql`${t.count} >= 0`),
+    check("member_progress_rewards_non_negative", sql`${t.rewardsAvailable} >= 0`),
+  ]
+)
+
+/* ───────────── stamp_events (ledger / history) ───────────── */
+
+export const stampEvents = pgTable(
+  "stamp_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    cafeId: uuid("cafe_id")
+      .notNull()
+      .references(() => cafes.id, { onDelete: "cascade" }),
+    memberId: uuid("member_id").notNull(),
+    programId: uuid("program_id").notNull(),
+    type: stampEventTypeEnum("type").notNull(),
+    amount: integer("amount").notNull(), // +1 earn, -9 redeem, +/- adjust
+    source: stampSourceEnum("source").notNull(),
+    squarePaymentId: text("square_payment_id"), // set when source = square
+    note: text("note"),
+    createdBy: text("created_by"), // Better Auth user id for staff actions
+    createdAt: timestamps.createdAt,
+  },
+  (t) => [
+    index("stamp_events_cafe_member_idx").on(t.cafeId, t.memberId),
+    // Webhook idempotency: one earn per payment per program. NULLs (manual events) don't conflict.
+    uniqueIndex("stamp_events_payment_program_uq").on(t.cafeId, t.squarePaymentId, t.programId),
+    foreignKey({
+      name: "stamp_events_member_same_cafe_fk",
+      columns: [t.memberId, t.cafeId],
+      foreignColumns: [members.id, members.cafeId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "stamp_events_program_same_cafe_fk",
+      columns: [t.programId, t.cafeId],
+      foreignColumns: [rewardPrograms.id, rewardPrograms.cafeId],
+    }).onDelete("cascade"),
+    check("stamp_events_amount_non_zero", sql`${t.amount} <> 0`),
+  ]
+)
