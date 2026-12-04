@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { inArray } from 'drizzle-orm'
+import { inArray, like, or } from 'drizzle-orm'
+import { user } from '#/server/db/auth-schema'
 // Tests may use the raw client to set up cafés (creating a café is a platform
 // action, not a café-scoped one). App code in src/ never does this.
 import { db } from '#/server/db/index'
@@ -11,6 +12,24 @@ export function one<T>(rows: T[]): T {
   const row = rows[0]
   if (row === undefined) throw new Error('Expected at least one row, got none')
   return row
+}
+
+/**
+ * Test accounts use example.com, a domain reserved for examples: it never receives
+ * real mail. (Not `.invalid`: the app refuses those addresses, see isReservedEmail.)
+ */
+export const TEST_EMAIL_DOMAIN = 'cups-test.example.com'
+export const testEmail = (label: string) => `${label}-${randomUUID()}@${TEST_EMAIL_DOMAIN}`
+
+/**
+ * Deletes every account the tests created: test emails, and phone-login customers
+ * (`@phone.invalid`). Sessions, passwords and org memberships cascade.
+ * Runs against the TEST database only (see global-setup).
+ */
+export async function deleteTestUsers() {
+  await db
+    .delete(user)
+    .where(or(like(user.email, `%@${TEST_EMAIL_DOMAIN}`), like(user.email, '%@phone.invalid')))
 }
 
 export function randomPhone() {
@@ -36,6 +55,7 @@ export async function createCafeFixture(label: string): Promise<CafeFixture> {
       .values({
         slug: `test-${label}-${randomUUID()}`,
         name: `Test café ${label}`,
+        status: 'active',
         theme: {
           primary: '#6b3e26',
           primaryForeground: '#ffffff',

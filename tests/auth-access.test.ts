@@ -20,7 +20,15 @@ import {
   setMemberName,
   type PhoneUser,
 } from '#/server/session'
-import { createCafeFixture, deleteCreatedCafes, one, randomPhone, type CafeFixture } from './helpers'
+import {
+  createCafeFixture,
+  deleteCreatedCafes,
+  deleteTestUsers,
+  one,
+  randomPhone,
+  testEmail,
+  type CafeFixture,
+} from './helpers'
 
 const BASE = 'http://localhost:3000/api/auth'
 const PASSWORD = 'correct-horse-battery-staple'
@@ -33,7 +41,7 @@ let staffA: Awaited<ReturnType<typeof addUserToCafe>>
 let ownerB: Awaited<ReturnType<typeof addUserToCafe>>
 const extraOrgIds: string[] = []
 
-const email = (label: string) => `${label}-${randomUUID()}@test.invalid`
+const email = testEmail
 
 async function expectAccessError(promise: Promise<unknown>, code: AccessError['code']) {
   await expect(promise).rejects.toSatisfy(
@@ -84,13 +92,7 @@ beforeAll(async () => {
 afterAll(async () => {
   const orgIds = [ownerA?.organizationId, ownerB?.organizationId, ...extraOrgIds].filter(Boolean)
   await deleteCreatedCafes()
-  // Users created by these tests: emails end in @test.invalid, or phone users (@phone.invalid)
-  // we logged in. Sessions, accounts and org memberships cascade.
-  const testUsers = await db.select({ id: user.id, email: user.email }).from(user)
-  const ids = testUsers
-    .filter((u) => u.email.endsWith('@test.invalid') || u.email.endsWith('@phone.invalid'))
-    .map((u) => u.id)
-  if (ids.length) await db.delete(user).where(inArray(user.id, ids))
+  await deleteTestUsers()
   if (orgIds.length) await db.delete(organization).where(inArray(organization.id, orgIds as string[]))
   await closeDb()
 })
@@ -273,9 +275,14 @@ describe('customer access (phone login)', () => {
 })
 
 describe('over HTTP, like a browser', () => {
-  it('nobody can sign up with email from the website', async () => {
-    const res = await http('/sign-up/email', { email: email('intruder'), password: PASSWORD, name: 'x' })
-    expect(res.status).toBeGreaterThanOrEqual(400)
+  it('signing up from the website gives no session, and no café access', async () => {
+    const address = email('newcomer')
+    const res = await http('/sign-up/email', { email: address, password: PASSWORD, name: 'Nouveau' })
+    expect(res.status).toBe(200)
+    expect(sessionCookie(res)).not.toContain('session_token') // email not verified yet
+
+    const [created] = await db.select().from(user).where(eq(user.email, address))
+    await expectAccessError(resolveStaffAccess(created!.id, null, ['owner', 'staff']), 'FORBIDDEN')
   })
 
   it('the phone + password sign-in route is switched off', async () => {

@@ -4,10 +4,11 @@
  * the role. Nothing here accepts a café id from the browser.
  */
 import { createServerFn } from '@tanstack/react-start'
+import type { CafeStatus } from './db/schema'
 import { AccessError, requireStaff, type StaffRole } from './session'
 
 export type StaffContext =
-  | { ok: true; cafeName: string; cafeSlug: string; role: StaffRole }
+  | { ok: true; cafeName: string; cafeSlug: string; cafeStatus: CafeStatus; role: StaffRole }
   | { ok: false; reason: 'UNAUTHENTICATED' | 'FORBIDDEN' }
 
 /**
@@ -19,7 +20,13 @@ export const getStaffContext = createServerFn({ method: 'GET' }).handler(
     try {
       const access = await requireStaff(['owner', 'staff'])
       // Only what the page needs: no ids leave the server.
-      return { ok: true, cafeName: access.cafeName, cafeSlug: access.cafeSlug, role: access.role }
+      return {
+        ok: true,
+        cafeName: access.cafeName,
+        cafeSlug: access.cafeSlug,
+        cafeStatus: access.cafeStatus,
+        role: access.role,
+      }
     } catch (error) {
       if (error instanceof AccessError) return { ok: false, reason: error.code }
       throw error // a real bug: let Sentry see it

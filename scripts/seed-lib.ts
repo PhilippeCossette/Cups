@@ -160,6 +160,7 @@ async function seedCafe(c: SeedCafe): Promise<SeedSummary> {
   // 1. The café row itself: insert, or update it if the slug already exists.
   const branding = {
     name: c.name,
+    status: 'active' as const, // demo cafés are published
     theme: c.theme,
     layout: c.layout,
     copy: c.copy,

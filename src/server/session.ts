@@ -16,7 +16,7 @@ import { getRequestHeaders } from '@tanstack/react-start/server'
 import { eq } from 'drizzle-orm'
 import { cleanMemberName, memberNameSchema } from '../lib/member-name.ts'
 import { auth } from './auth.ts'
-import { members } from './db/schema.ts'
+import { members, type CafeStatus } from './db/schema.ts'
 import { findCafeBySlug, forCafe, listStaffCafes, type Cafe } from './db/tenant.ts'
 import { strongestRole, type StaffRole } from './roles.ts'
 
@@ -39,6 +39,7 @@ export type StaffAccess = {
   cafeId: string
   cafeName: string
   cafeSlug: string
+  cafeStatus: CafeStatus
   userId: string
   role: StaffRole
 }
@@ -76,13 +77,19 @@ export async function resolveStaffAccess(
     cafeId: chosen.cafeId,
     cafeName: chosen.cafeName,
     cafeSlug: chosen.cafeSlug,
+    cafeStatus: chosen.cafeStatus,
     userId,
     role,
   }
 }
 
-async function currentSession() {
+export async function currentSession() {
   return auth.api.getSession({ headers: getRequestHeaders() as unknown as Headers })
+}
+
+/** The logged-in user's id, or null. */
+export async function currentUserId(): Promise<string | null> {
+  return (await currentSession())?.user.id ?? null
 }
 
 /** For dashboard/staff server functions. Throws AccessError when not allowed. */
@@ -123,7 +130,8 @@ function verifiedPhone(user: PhoneUser | null | undefined): string | null {
 /**
  * The customer's view of one café: the café from the URL slug, and their member row
  * in THAT café (looked up by their verified phone). Being a member of café A gives
- * nothing at café B. Returns null when the café doesn't exist or nobody is logged in.
+ * nothing at café B. Returns null when the café doesn't exist, isn't published
+ * (draft/suspended cafés have no customers), or nobody is logged in.
  */
 export async function resolveMemberAccess(
   slug: string,
@@ -132,7 +140,7 @@ export async function resolveMemberAccess(
   const phone = verifiedPhone(user)
   if (!phone) return null
   const cafe = await findCafeBySlug(slug)
-  if (!cafe) return null
+  if (!cafe || cafe.status !== 'active') return null
 
   const [member] = await forCafe(cafe.id).select(members, {
     where: eq(members.phone, phone),

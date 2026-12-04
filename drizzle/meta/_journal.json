@@ -22,6 +22,13 @@
       "when": 1796362018257,
       "tag": "0002_keen_wiccan",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796363592484,
+      "tag": "0003_cafe_status",
+      "breakpoints": true
     }
   ]
 }

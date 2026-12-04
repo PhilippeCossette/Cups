@@ -79,7 +79,8 @@ function CafeHome() {
                 stampUrl={cafe.stampUrl}
                 progress={progress}
                 rewardsAvailable={rewardsAvailable}
-                onLogin={() => setLoginOpen(true)}
+                // A draft has no customers yet: the button is shown, but disabled.
+                onLogin={cafe.status === 'active' ? () => setLoginOpen(true) : undefined}
               />
             )
           case 'news':

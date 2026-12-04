@@ -23,6 +23,9 @@ I build a feature once and every café gets it. A café's look and settings are 
    - Can add a branded pass to Apple Wallet / Google Wallet.
    - After linking their card once, earns points automatically when they pay at the café.
 2. **Café owner**: uses the dashboard.
+   - Signs up themselves (email + password, verified email), creates their café as a **draft**,
+     goes through onboarding (brand, rewards, live preview), then pays the subscription to **publish** it.
+   - Invites employees with a single-use code/QR.
    - Sets their branding (logo, stamp image, colors, radius, fonts, wording, block order).
    - Creates reward programs (e.g. "buy 9 coffees, 10th free", "buy 5 bags, get 1").
    - Turns modules on/off (news, membership club...) and posts news.
@@ -72,6 +75,9 @@ Notes:
 - **Square SDK**: OAuth, Payments webhooks, Customers API.
 - **Cloudflare R2** (or S3) for logos, stamp images, photos.
 - **Twilio** for SMS.
+- **Resend** for emails (owner email verification, password reset).
+- **Stripe** for café subscriptions (Checkout with trial, customer portal, Stripe Tax for GST/QST). Webhooks verified + idempotent, like Square.
+- **`@aws-sdk/client-s3`** to upload images to R2.
 - **Inngest** (or Vercel cron) for background jobs.
 - **Wallet passes**: `passkit-generator` (Apple), Google Wallet API.
 - Hosting: Vercel or Netlify, **Node runtime** for server routes (not edge).
@@ -188,10 +194,14 @@ Phase 1: foundation (no Square yet)
 - [x] `/c/$slug` branded layout + blocks (Hero, PunchCard with Motion, News)
 - [x] Reward engine (pure functions) + tests
 
-Phase 2: accounts
+Phase 2: accounts, self-serve cafés
 - [x] Better Auth: café organizations (owner/staff), customer phone login
 - [x] Customer onboarding: first name after the first SMS login
-- [ ] Dashboard: branding editor, reward programs, members list
+- [x] A. Owner signup + email verification (Resend) + create café as a draft (hidden from the public)
+- [ ] B. Owner onboarding: brand + logo (R2) → reward programs → live preview (QR to open it on their phone)
+- [ ] C. "Publier mon café": Stripe Checkout with trial → café becomes active; unpaid drafts deleted after 30 days
+- [ ] D. Invite employees: single-use code/QR, expires in 48 h, staff role only
+- [ ] Dashboard: members list
 
 Phase 3: Square
 - [ ] Square OAuth (connect a café)

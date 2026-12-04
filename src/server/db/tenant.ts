@@ -20,7 +20,8 @@ import { and, eq, sql, type InferInsertModel, type InferSelectModel, type SQL } 
 import type { PgColumn, PgDatabase, PgTable } from 'drizzle-orm/pg-core'
 import type { PostgresJsQueryResultHKT } from 'drizzle-orm/postgres-js'
 import { z } from 'zod'
-import { authSchema, orgMembers } from './auth-schema.ts'
+import { slugFormatSchema } from '../../lib/slug.ts'
+import { authSchema, orgMembers, organization } from './auth-schema.ts'
 import { db } from './index.ts'
 import { cafes, memberProgress, members, rewardPrograms, stampEvents } from './schema.ts'
 import type * as schema from './schema.ts'
@@ -85,11 +86,7 @@ export function forCafe(cafeId: string): CafeDb {
 }
 
 /** Café slugs: lowercase letters, digits and single dashes (e.g. `sacre-coeur`). */
-export const cafeSlugSchema = z
-  .string()
-  .min(2)
-  .max(63)
-  .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+export const cafeSlugSchema = slugFormatSchema
 
 /**
  * Finds a café by its public slug (customer app: `/c/$slug`).
@@ -124,6 +121,7 @@ export type StaffCafe = {
   cafeId: string
   cafeName: string
   cafeSlug: string
+  cafeStatus: Cafe['status']
   organizationId: string
   role: string
 }
@@ -139,6 +137,7 @@ export async function listStaffCafes(userId: string): Promise<StaffCafe[]> {
       cafeId: cafes.id,
       cafeName: cafes.name,
       cafeSlug: cafes.slug,
+      cafeStatus: cafes.status,
       organizationId: orgMembers.organizationId,
       role: orgMembers.role,
     })
@@ -159,6 +158,40 @@ export async function linkCafeToOrganization(cafeId: string, organizationId: str
     throw new TenantError(`Café ${cafe.slug} is already linked to another organization`)
   }
   await db.update(cafes).set({ organizationId }).where(eq(cafes.id, cafeId))
+}
+
+/**
+ * Is this link already used by a café OR by an organization? (A café's organization
+ * uses the same slug, and both columns are unique.)
+ */
+export async function isCafeSlugTaken(slug: string): Promise<boolean> {
+  const [cafe] = await db.select({ id: cafes.id }).from(cafes).where(eq(cafes.slug, slug)).limit(1)
+  if (cafe) return true
+  const [org] = await db
+    .select({ id: organization.id })
+    .from(organization)
+    .where(eq(organization.slug, slug))
+    .limit(1)
+  return Boolean(org)
+}
+
+export type NewDraftCafe = Pick<
+  InferInsertModel<typeof cafes>,
+  'slug' | 'name' | 'organizationId' | 'theme' | 'copy' | 'layout' | 'features'
+>
+
+/**
+ * PLATFORM ACTION (owner signup only): creates a café as a DRAFT, already linked to the
+ * organization created for its owner. Status is forced to `draft` here: only a paid
+ * subscription (step C) may make a café active.
+ */
+export async function createDraftCafe(values: NewDraftCafe): Promise<Cafe> {
+  const [row] = await db
+    .insert(cafes)
+    .values({ ...values, status: 'draft' })
+    .returning()
+  if (!row) throw new TenantError('Could not create the café')
+  return row
 }
 
 /**

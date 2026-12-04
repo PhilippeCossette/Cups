@@ -60,6 +60,7 @@ describe('loadPublicCafe', () => {
         'name',
         'programs',
         'slug',
+        'status',
         'stampUrl',
         'theme',
       ].sort(),

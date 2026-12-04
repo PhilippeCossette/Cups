@@ -49,6 +49,16 @@ function CafeLayout() {
       {/* The café's brand on :root. Values are re-validated inside themeToCss. */}
       <style>{themeToCss(cafe.theme)}</style>
 
+      {/* Drafts only ever reach the café's own staff: remind them it isn't public yet. */}
+      {cafe.status !== 'active' && (
+        <p
+          role="status"
+          className="sticky top-0 z-40 bg-foreground px-4 py-2 text-center text-xs font-medium text-background"
+        >
+          Aperçu · Ton café n’est pas encore publié. Toi seul·e le vois.
+        </p>
+      )}
+
       {/* reducedMotion="user": respects the phone's "reduce motion" accessibility setting. */}
       <MotionConfig reducedMotion="user">
         <main className="mx-auto w-full max-w-md px-5 pt-[max(env(safe-area-inset-top),1rem)] pb-[max(env(safe-area-inset-bottom),2.5rem)]">

@@ -60,6 +60,14 @@ export const stampEventTypeEnum = pgEnum("stamp_event_type", ["earn", "redeem", 
 
 export const stampSourceEnum = pgEnum("stamp_source", ["square", "staff", "qr_link", "system"])
 
+/**
+ * draft     → being set up by its owner; hidden from the public (only its staff can preview it)
+ * active    → published (subscription paid); visible at /c/<slug>
+ * suspended → was active, subscription stopped; hidden again
+ */
+export const cafeStatusEnum = pgEnum("cafe_status", ["draft", "active", "suspended"])
+export type CafeStatus = (typeof cafeStatusEnum.enumValues)[number]
+
 /* ───────────── cafes (the tenant itself) ───────────── */
 
 export const cafes = pgTable("cafes", {
@@ -67,6 +75,7 @@ export const cafes = pgTable("cafes", {
   organizationId: text("organization_id").unique(), // Better Auth organization
   slug: text("slug").notNull().unique(),
   name: text("name").notNull(),
+  status: cafeStatusEnum("status").notNull().default("draft"),
   logoUrl: text("logo_url"),
   stampUrl: text("stamp_url"),
   theme: jsonb("theme").$type<CafeTheme>().notNull(),
