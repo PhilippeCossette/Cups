@@ -1,0 +1,3 @@
+# Café links are root paths, not subdomains
+
+A **Café**'s **Customer app** lives at `<our-domain>/<slug>` (e.g. `/sacre-coeur`), not under a `/c/` prefix and not on a `<slug>.<our-domain>` subdomain. Links get printed on counter QR codes, so they must look clean and never change. Subdomains would feel slightly more "own app", but need wildcard DNS, per-subdomain login cookies and a harder local setup. Cafés that want a truly own address get a custom domain later (served at the root of that domain). The cost: café slugs share the root with our own pages, so every top-level page name we might ever use must be on the reserved-slug list before a café can take it.
