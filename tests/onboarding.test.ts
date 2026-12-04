@@ -53,7 +53,7 @@ describe('loadOnboarding', () => {
     expect(state.status).toBe('draft')
     expect(state.onboarded).toBe(false)
     expect(state.programs.map((p) => p.id)).toEqual([A.programId])
-    expect(state.previewPath).toMatch(new RegExp(`^/c/${A.slug}\\?preview=`))
+    expect(state.previewPath).toMatch(new RegExp(`^/${A.slug}\\?preview=`))
   })
 })
 

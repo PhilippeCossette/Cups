@@ -5,7 +5,7 @@
 
 /*
  * Default shadcn/ui theme (zinc). This is the DASHBOARD / STAFF look and stays plain.
- * Customer pages (/c/$slug) override these same variables on :root with each café's
+ * Customer pages (/$slug) override these same variables on :root with each café's
  * brand, injected by the café layout. Never hardcode café colors here.
  */
 :root {

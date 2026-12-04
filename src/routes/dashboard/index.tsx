@@ -133,7 +133,7 @@ function DashboardHome() {
             </ol>
             <div className="flex flex-wrap gap-2">
               <Button asChild variant="secondary">
-                <Link to="/c/$slug" params={{ slug: context.cafeSlug }}>
+                <Link to="/$slug" params={{ slug: context.cafeSlug }}>
                   Aperçu de mon app
                 </Link>
               </Button>
@@ -153,7 +153,7 @@ function DashboardHome() {
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
             <Button asChild variant="secondary">
-              <Link to="/c/$slug" params={{ slug: context.cafeSlug }}>
+              <Link to="/$slug" params={{ slug: context.cafeSlug }}>
                 Voir l’app client
               </Link>
             </Button>

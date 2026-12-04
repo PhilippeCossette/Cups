@@ -11,7 +11,7 @@ import { seed } from './seed-lib.ts'
 try {
   const summary = await seed()
   console.table(summary)
-  console.log('✔ Seed done. Open http://localhost:3000/c/sacre-coeur once the customer app exists.')
+  console.log('✔ Seed done. Open http://localhost:3000/sacre-coeur once the customer app exists.')
 } catch (error) {
   console.error('✖ Seed failed:', error)
   process.exitCode = 1

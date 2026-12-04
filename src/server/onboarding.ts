@@ -11,6 +11,7 @@ import { applyFeatures, parseLayout, type FeatureBlock } from '../lib/blocks.ts'
 import { parseCopy, parseFeatures, parseTheme } from '../lib/cafe-config.ts'
 import { parseInfo } from '../lib/cafe-info.ts'
 import { programsInput, type ProgramsInput } from '../lib/programs.ts'
+import { cafePath } from '../lib/slug.ts'
 import type { BlockInstance, CafeCopy, CafeInfo, CafeStatus, CafeTheme } from './db/schema.ts'
 import { rewardPrograms } from './db/schema.ts'
 import { forCafe, TenantError } from './db/tenant.ts'
@@ -61,7 +62,7 @@ export async function loadOnboarding(cafeId: string): Promise<OnboardingState> {
     info: parseInfo(cafe.info),
     programs: programs.map((p) => ({ id: p.id, name: p.name, needed: p.needed, reward: p.reward })),
     onboarded: cafe.onboardedAt !== null,
-    previewPath: `/c/${cafe.slug}?preview=${encodeURIComponent(createPreviewToken(cafe.id))}`,
+    previewPath: cafePath(cafe.slug, createPreviewToken(cafe.id)),
   }
 }
 

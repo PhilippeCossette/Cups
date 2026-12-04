@@ -23,7 +23,7 @@ import { Label } from '#/components/ui/label'
 import { MEMBER_NAME_MAX, memberNameSchema } from '#/lib/member-name'
 import { saveMyName } from '#/server/member.functions'
 
-const cafeRoute = getRouteApi('/c/$slug')
+const cafeRoute = getRouteApi('/$slug')
 
 type Props = {
   open: boolean
