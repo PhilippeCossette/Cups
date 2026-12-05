@@ -69,9 +69,11 @@ function DashboardHome() {
     )
   }
 
-  const isDraft = context.cafeStatus !== 'active'
+  const isDraft = context.cafeStatus === 'draft'
+  const isSuspended = context.cafeStatus === 'suspended'
   const isOwner = context.role === 'owner'
-  // Paid, but Stripe's confirmation hasn't reached us yet: never offer to pay again.
+  // A Draft with a Subscription: Stripe's confirmation hasn't reached us yet. Never offer
+  // to pay again. (Only for Drafts: a Suspended café's Subscription has ENDED.)
   const confirming = isDraft && context.hasSubscription
 
   return (
@@ -80,7 +82,9 @@ function DashboardHome() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="text-2xl font-semibold tracking-tight">{context.cafeName}</h1>
-            <Badge variant={isDraft ? 'secondary' : 'default'}>{STATUS_LABEL[context.cafeStatus]}</Badge>
+            <Badge variant={context.cafeStatus === 'active' ? 'default' : 'secondary'}>
+              {STATUS_LABEL[context.cafeStatus]}
+            </Badge>
           </div>
           <p className="text-sm text-muted-foreground">{ROLE_LABEL[context.role]}</p>
         </div>
@@ -112,10 +116,10 @@ function DashboardHome() {
       {isDraft && isOwner ? (
         <Card>
           <CardHeader>
-            <CardTitle>{confirming ? 'Paiement reçu' : 'Votre café est en brouillon'}</CardTitle>
+            <CardTitle>{confirming ? 'Abonnement en confirmation' : 'Ton café est en brouillon'}</CardTitle>
             <CardDescription>
               {confirming
-                ? 'On confirme ton abonnement avec Stripe : ton café sera en ligne dans un instant.'
+                ? 'On attend la confirmation de Stripe : ton café sera en ligne dès qu’elle arrive.'
                 : 'Personne d’autre que toi ne le voit. Termine ces étapes, puis publie-le pour que tes clients puissent l’utiliser.'}
             </CardDescription>
           </CardHeader>
@@ -178,6 +182,24 @@ function DashboardHome() {
             <p className="min-h-4 text-sm text-destructive" role="alert">
               {publishError}
             </p>
+          </CardContent>
+        </Card>
+      ) : isSuspended && isOwner ? (
+        // Coming back after a suspension (paying again) is ticket #6/#7: until then, be honest.
+        <Card>
+          <CardHeader>
+            <CardTitle>Ton café est suspendu</CardTitle>
+            <CardDescription>
+              Ton abonnement a pris fin, alors ton app n’est plus visible pour tes clients. Rien
+              n’est perdu : tes réglages et tes membres sont conservés.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button asChild variant="secondary">
+              <Link to="/$slug" params={{ slug: context.cafeSlug }}>
+                Aperçu de mon app
+              </Link>
+            </Button>
           </CardContent>
         </Card>
       ) : (

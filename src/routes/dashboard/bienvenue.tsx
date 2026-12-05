@@ -274,11 +274,19 @@ function OnboardingWizard() {
       if (target) goTo(target)
     })
 
-  /** Marks the setup as finished (publishing requires it), then opens Stripe Checkout. */
+  /**
+   * Same checks as "Terminer" (save + validate the current step), then marks the setup as
+   * finished (publishing requires it), then opens Stripe Checkout.
+   */
   const publishNow = () =>
     publish(async () => {
+      setError(null)
+      if (!(await saveStep(current))) return false
       await finishOnboardingStep()
+      return true
     })
+  // One message at a time: a step error first, else a publishing error.
+  const shownError = error ?? publishError
 
   const saveAndQuit = () =>
     run(async () => {
@@ -404,7 +412,7 @@ function OnboardingWizard() {
 
             <div className="ml-auto flex items-center gap-3">
               <AnimatePresence>
-                {(error ?? publishError) && (
+                {shownError && (
                   <motion.p
                     role="alert"
                     initial={{ opacity: 0, y: 4 }}
@@ -412,7 +420,7 @@ function OnboardingWizard() {
                     exit={{ opacity: 0 }}
                     className="hidden max-w-sm text-right text-sm text-destructive sm:block"
                   >
-                    {error ?? publishError}
+                    {shownError}
                   </motion.p>
                 )}
               </AnimatePresence>
@@ -451,9 +459,9 @@ function OnboardingWizard() {
             </div>
           </div>
           {/* Small screens: the error goes on its own line under the buttons. */}
-          {(error ?? publishError) && (
+          {shownError && (
             <p role="alert" className="px-4 pb-3 text-sm text-destructive sm:hidden">
-              {error ?? publishError}
+              {shownError}
             </p>
           )}
         </footer>

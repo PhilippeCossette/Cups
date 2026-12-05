@@ -29,7 +29,8 @@ export const getStaffContext = createServerFn({ method: 'GET' }).handler(
   async (): Promise<StaffContext> => {
     try {
       const access = await requireStaff(['owner', 'staff'])
-      const publish = await loadPublishState(access.cafeId)
+      // Only owners can publish, so only they need to know about the Subscription.
+      const publishState = access.role === 'owner' ? await loadPublishState(access.cafeId) : null
       // Only what the page needs: no ids leave the server.
       return {
         ok: true,
@@ -37,7 +38,7 @@ export const getStaffContext = createServerFn({ method: 'GET' }).handler(
         cafeSlug: access.cafeSlug,
         cafeStatus: access.cafeStatus,
         onboarded: access.cafeOnboarded,
-        hasSubscription: publish.hasSubscription,
+        hasSubscription: publishState?.hasSubscription ?? false,
         role: access.role,
       }
     } catch (error) {

@@ -167,6 +167,14 @@ function logMismatch(event: Stripe.Event, cafe: Cafe): StripeEventOutcome {
 
 /* ───────────── Reading (dashboard, return page, wizard) ───────────── */
 
+/**
+ * Does this café have a Subscription (any status, even unpaid or ended)? The one place
+ * this rule lives: while it's true, "Publier" is hidden and Checkout is refused.
+ */
+export function hasSubscription(cafe: Pick<Cafe, 'stripeSubscriptionId'>): boolean {
+  return cafe.stripeSubscriptionId !== null
+}
+
 export type PublishState = {
   status: CafeStatus
   /** The café's public address (`/<slug>`), shown once it's Active. */
@@ -185,7 +193,7 @@ export async function loadPublishState(cafeId: string): Promise<PublishState> {
   return {
     status: cafe.status,
     cafeLink: cafePath(cafe.slug),
-    hasSubscription: cafe.stripeSubscriptionId !== null,
+    hasSubscription: hasSubscription(cafe),
   }
 }
 
@@ -231,7 +239,7 @@ export async function startCheckout(cafeId: string, owner: { email: string }): P
   if (!cafe.onboardedAt) throw new BillingError('NOT_SET_UP', 'Finish the setup before publishing')
   // 🔒 Never pay twice (1/2): we already know of a Subscription for this café, whatever its
   // status. Checked first, without calling Stripe. (2/2, below, asks Stripe itself.)
-  if (cafe.stripeSubscriptionId) {
+  if (hasSubscription(cafe)) {
     throw new BillingError('ALREADY_SUBSCRIBED', 'This café already has a Subscription')
   }
 

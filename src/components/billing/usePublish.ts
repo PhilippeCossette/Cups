@@ -24,12 +24,18 @@ export function usePublish() {
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  /** `before` runs first (e.g. the wizard saves its last step). */
-  async function publish(before?: () => Promise<void>) {
+  /**
+   * `before` runs first (the wizard saves and checks its last step). If it returns false,
+   * nothing else happens: it has already shown its own message.
+   */
+  async function publish(before?: () => Promise<boolean>) {
     setPublishing(true)
     setError(null)
     try {
-      await before?.()
+      if (before && !(await before())) {
+        setPublishing(false)
+        return
+      }
       const result = await startPublishCheckout()
       if (result.ok) {
         // Leaves our site for Stripe's page: keep the spinner on until it loads.
