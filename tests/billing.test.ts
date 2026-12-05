@@ -6,20 +6,25 @@
  * café looks like afterwards, not which functions ran.
  */
 import { randomUUID } from 'node:crypto'
-import { eq } from 'drizzle-orm'
+import { eq, inArray } from 'drizzle-orm'
 import type Stripe from 'stripe'
-import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import {
   cafeStatusForSubscription,
   handleStripeEvent,
   isEligibleForTrial,
   loadPublishState,
+  openBillingPortal,
   startCheckout,
 } from '#/server/billing'
+import { addUserToCafe } from '#/server/admin'
+import { organization } from '#/server/db/auth-schema'
 import { closeDb, db } from '#/server/db/index'
 import { cafes, stripeEvents } from '#/server/db/schema'
 import { forCafe } from '#/server/db/tenant'
-import { createCafeFixture, deleteCreatedCafes } from './helpers'
+import { AccessError } from '#/server/session'
+import { BillingConfigError } from '#/server/stripe'
+import { createCafeFixture, deleteCreatedCafes, deleteTestUsers, testEmail } from './helpers'
 
 /** A café as it is right before Checkout: a Draft with a Stripe customer of its own. */
 async function draftCafeWithCustomer(label: string) {
@@ -355,6 +360,7 @@ describe('loadPublishState', () => {
       status: 'draft',
       cafeLink: `/${slugA}`,
       hasSubscription: false,
+      subscription: null,
     })
     expect(await cafeRow(A.cafeId)).toEqual(before) // reading is read-only
 
@@ -364,6 +370,7 @@ describe('loadPublishState', () => {
       status: 'active',
       cafeLink: `/${slugA}`,
       hasSubscription: true,
+      subscription: { state: 'trial', trialEndsAt: expect.any(String) },
     })
     // 🔒 Café B is untouched and still reads as its own Draft.
     expect(await loadPublishState(B.cafeId)).toMatchObject({ status: 'draft', hasSubscription: false })
@@ -384,5 +391,97 @@ describe('updateBilling', () => {
     expect(after.name).toBe(before.name)
     expect(after.slug).toBe(before.slug)
     expect(after.organizationId).toBe(before.organizationId)
+  })
+})
+
+describe('loadPublishState: the Subscription card (#7)', () => {
+  /** A café with a Subscription in the given state, as the webhook would leave it. */
+  async function cafeWith(label: string, values: Partial<typeof cafes.$inferInsert>) {
+    const A = await draftCafeWithCustomer(label)
+    await db
+      .update(cafes)
+      .set({ stripeSubscriptionId: `sub_test_${randomUUID()}`, ...values })
+      .where(eq(cafes.id, A.cafeId))
+    return A
+  }
+
+  it('a Draft, or a café without a Subscription, shows no card', async () => {
+    const A = await draftCafeWithCustomer('card-none')
+    expect((await loadPublishState(A.cafeId)).subscription).toBeNull()
+    const waiting = await cafeWith('card-draft', { status: 'draft', subscriptionStatus: 'trialing' })
+    expect((await loadPublishState(waiting.cafeId)).subscription).toBeNull() // "en confirmation" card instead
+  })
+
+  it('the Trial shows when it ends', async () => {
+    const end = new Date('2027-01-04T20:07:51Z')
+    const A = await cafeWith('card-trial', {
+      status: 'active',
+      subscriptionStatus: 'trialing',
+      subscriptionPeriodEnd: end,
+    })
+    expect((await loadPublishState(A.cafeId)).subscription).toEqual({
+      state: 'trial',
+      trialEndsAt: end.toISOString(),
+    })
+  })
+
+  it.each([
+    ['active', 'active', 'active'],
+    ['active', 'past_due', 'payment-problem'],
+    ['active', null, 'active'], // just linked, details on the way
+    ['suspended', 'unpaid', 'suspended'],
+    ['suspended', 'canceled', 'suspended'],
+  ] as const)('a %s café whose subscription is %s reads "%s"', async (status, subscriptionStatus, state) => {
+    const A = await cafeWith(`card-${state}`, { status, subscriptionStatus })
+    expect((await loadPublishState(A.cafeId)).subscription).toEqual({ state, trialEndsAt: null })
+  })
+})
+
+describe('openBillingPortal: owner only (#7)', () => {
+  let A: Awaited<ReturnType<typeof draftCafeWithCustomer>> & { slug: string }
+  let ownerA: Awaited<ReturnType<typeof addUserToCafe>>
+  let staffA: Awaited<ReturnType<typeof addUserToCafe>>
+  let ownerB: Awaited<ReturnType<typeof addUserToCafe>>
+  let slugB: string
+
+  beforeAll(async () => {
+    const created = await draftCafeWithCustomer('portal-a')
+    A = { ...created, slug: (await cafeRow(created.cafeId)).slug }
+    const B = await createCafeFixture('portal-b')
+    slugB = B.slug
+    ownerA = await addUserToCafe({ cafeSlug: A.slug, email: testEmail('portal-owner-a'), role: 'owner' })
+    staffA = await addUserToCafe({ cafeSlug: A.slug, email: testEmail('portal-staff-a'), role: 'staff' })
+    ownerB = await addUserToCafe({ cafeSlug: slugB, email: testEmail('portal-owner-b'), role: 'owner' })
+  })
+
+  afterAll(async () => {
+    const orgIds = [ownerA, ownerB].map((o) => o.organizationId).filter((id): id is string => Boolean(id))
+    if (orgIds.length) await db.delete(organization).where(inArray(organization.id, orgIds))
+    await deleteTestUsers()
+  })
+
+  it('🔒 staff are refused, before any call to Stripe', async () => {
+    await expect(openBillingPortal(staffA.userId, null)).rejects.toSatisfy(
+      (e: unknown) => e instanceof AccessError && e.code === 'FORBIDDEN',
+    )
+  })
+
+  it('🔒 logged-out people are refused', async () => {
+    await expect(openBillingPortal(null, null)).rejects.toSatisfy(
+      (e: unknown) => e instanceof AccessError && e.code === 'UNAUTHENTICATED',
+    )
+  })
+
+  it('🔒 an owner only ever opens THEIR café, even naming another organization', async () => {
+    // Owner of B asking with A's organization: refused, not "B's portal for A".
+    await expect(openBillingPortal(ownerB.userId, ownerA.organizationId)).rejects.toBeInstanceOf(AccessError)
+  })
+
+  it('a café that never started Checkout has nothing to manage', async () => {
+    await expect(openBillingPortal(ownerB.userId, null)).rejects.toMatchObject({ code: 'NO_SUBSCRIPTION' })
+  })
+
+  it("the owner gets through to Stripe with their café's customer (no keys in tests)", async () => {
+    await expect(openBillingPortal(ownerA.userId, null)).rejects.toBeInstanceOf(BillingConfigError)
   })
 })

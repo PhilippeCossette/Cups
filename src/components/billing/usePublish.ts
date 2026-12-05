@@ -17,6 +17,7 @@ export const PUBLISH_ERROR: Record<Reason, string> = {
   ALREADY_SUBSCRIBED:
     'Ton abonnement est déjà payé : ton café sera en ligne dès que le paiement est confirmé.',
   NOT_SET_UP: 'Termine d’abord la configuration de ton app.',
+  NO_SUBSCRIPTION: 'Ton café n’a pas encore d’abonnement.',
   NOT_CONFIGURED: 'Le paiement n’est pas encore configuré sur ce serveur.',
 }
 
