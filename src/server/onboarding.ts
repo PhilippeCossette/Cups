@@ -32,6 +32,8 @@ export type OnboardingState = {
   info: CafeInfo
   programs: OnboardingProgram[]
   onboarded: boolean
+  /** A Subscription exists (any status): the last step must not offer "Publier". */
+  hasSubscription: boolean
   /** A signed link to view the café (even as a draft) on another device, for 24 h. */
   previewPath: string
 }
@@ -62,6 +64,7 @@ export async function loadOnboarding(cafeId: string): Promise<OnboardingState> {
     info: parseInfo(cafe.info),
     programs: programs.map((p) => ({ id: p.id, name: p.name, needed: p.needed, reward: p.reward })),
     onboarded: cafe.onboardedAt !== null,
+    hasSubscription: cafe.stripeSubscriptionId !== null,
     previewPath: cafePath(cafe.slug, createPreviewToken(cafe.id)),
   }
 }

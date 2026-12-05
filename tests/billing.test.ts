@@ -9,7 +9,12 @@ import { randomUUID } from 'node:crypto'
 import { eq } from 'drizzle-orm'
 import type Stripe from 'stripe'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { cafeStatusForSubscription, handleStripeEvent } from '#/server/billing'
+import {
+  cafeStatusForSubscription,
+  handleStripeEvent,
+  loadPublishState,
+  startCheckout,
+} from '#/server/billing'
 import { closeDb, db } from '#/server/db/index'
 import { cafes, stripeEvents } from '#/server/db/schema'
 import { forCafe } from '#/server/db/tenant'
@@ -196,6 +201,45 @@ describe('handleStripeEvent: safety', () => {
     expect(await handleStripeEvent(event)).toBe('mismatch')
     expect((await cafeRow(A.cafeId)).stripeSubscriptionId).toBeNull()
     expect((await cafeRow(B.cafeId)).stripeSubscriptionId).toBeNull()
+  })
+})
+
+describe('startCheckout: never pay twice', () => {
+  it('refuses a café that already has a Subscription, before any call to Stripe', async () => {
+    const A = await draftCafeWithCustomer('twice')
+    await handleStripeEvent(subscriptionEvent('customer.subscription.created', A.customerId, 'incomplete'))
+
+    // Still a Draft (incomplete changes nothing), but a Subscription exists: no second Checkout.
+    expect((await cafeRow(A.cafeId)).status).toBe('draft')
+    await expect(startCheckout(A.cafeId, { email: 'owner@example.com' })).rejects.toMatchObject({
+      code: 'ALREADY_SUBSCRIBED',
+    })
+  })
+})
+
+describe('loadPublishState', () => {
+  it("tells a Draft from a published café, with this café's own link, and changes nothing", async () => {
+    const A = await draftCafeWithCustomer('state-a')
+    const B = await draftCafeWithCustomer('state-b')
+    const slugA = (await cafeRow(A.cafeId)).slug
+    const before = await cafeRow(A.cafeId)
+
+    expect(await loadPublishState(A.cafeId)).toEqual({
+      status: 'draft',
+      cafeLink: `/${slugA}`,
+      hasSubscription: false,
+    })
+    expect(await cafeRow(A.cafeId)).toEqual(before) // reading is read-only
+
+    await handleStripeEvent(subscriptionEvent('customer.subscription.created', A.customerId, 'trialing'))
+
+    expect(await loadPublishState(A.cafeId)).toEqual({
+      status: 'active',
+      cafeLink: `/${slugA}`,
+      hasSubscription: true,
+    })
+    // 🔒 Café B is untouched and still reads as its own Draft.
+    expect(await loadPublishState(B.cafeId)).toMatchObject({ status: 'draft', hasSubscription: false })
   })
 })
 

@@ -7,6 +7,7 @@ import { motion } from 'motion/react'
 import QRCode from 'qrcode'
 import { useEffect, useState } from 'react'
 import { Button } from '#/components/ui/button'
+import { TRIAL_DAYS } from '#/lib/billing'
 import { StepHeader } from './ui'
 
 export function PreviewStep({ previewPath }: { previewPath: string }) {
@@ -83,8 +84,9 @@ export function PreviewStep({ previewPath }: { previewPath: string }) {
         <div className="text-sm">
           <p className="font-medium">Prochaine étape : publier ton café</p>
           <p className="text-muted-foreground">
-            Quand tout te plaît, publie-le pour que tes clients puissent s’inscrire. Tu pourras
-            tout modifier ensuite, depuis ton tableau de bord.
+            Quand tout te plaît, clique sur « Publier mon café » : {TRIAL_DAYS} jours d’essai gratuit, puis tes
+            clients peuvent s’inscrire. Tu pourras tout modifier ensuite, depuis ton tableau de
+            bord.
           </p>
         </div>
       </div>
