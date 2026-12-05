@@ -33,8 +33,12 @@ function LoginPage() {
     const { error } = await authClient.signIn.email({
       email: String(form.get('email') ?? '').trim(),
       password: String(form.get('password') ?? ''),
-      // If the email isn't confirmed yet, the fresh link Better Auth sends continues here.
-      callbackURL: '/creer',
+      // Better Auth uses this for TWO things: where a successful login goes (its client
+      // jumps there by itself), and where the fresh confirmation link leads if the email
+      // isn't confirmed yet. Both must be /dashboard: it works for owners AND staff (and
+      // offers "Créer mon café" to a new owner without one). Never /creer: an employee
+      // owns no café, so they'd be asked to create one.
+      callbackURL: '/dashboard',
     })
 
     setPending(false)
