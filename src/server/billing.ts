@@ -26,8 +26,13 @@ export { TRIAL_DAYS }
 export class BillingError extends Error {
   override name = 'BillingError'
   constructor(
-    /** ALREADY_ACTIVE → nothing to publish. NOT_SET_UP → finish the setup wizard first. */
-    readonly code: 'ALREADY_ACTIVE' | 'NOT_SET_UP',
+    /**
+     * ALREADY_ACTIVE → nothing to publish.
+     * ALREADY_SUBSCRIBED → Stripe already has a live subscription for this café (e.g. paid,
+     *   but the webhook hasn't arrived yet): paying again would charge twice.
+     * NOT_SET_UP → finish the setup wizard first.
+     */
+    readonly code: 'ALREADY_ACTIVE' | 'ALREADY_SUBSCRIBED' | 'NOT_SET_UP',
     message: string,
   ) {
     super(message)
@@ -162,6 +167,32 @@ function logMismatch(event: Stripe.Event, cafe: Cafe): StripeEventOutcome {
 /* ───────────── Checkout ───────────── */
 
 /**
+ * Subscription statuses that mean "this café already pays (or is about to)": a new
+ * Checkout would create a SECOND subscription. Ended ones (canceled, incomplete_expired)
+ * and `incomplete` (a first payment that never went through) don't block a new try.
+ */
+const LIVE_SUBSCRIPTION_STATUSES = new Set(['trialing', 'active', 'past_due', 'unpaid', 'paused'])
+
+/**
+ * Asks STRIPE (not our database) whether this customer already has a live subscription.
+ * Our database only learns about a subscription when the webhook arrives, which can be
+ * late or lost: Stripe itself is the source of truth for "has this café already paid?".
+ */
+async function hasLiveSubscription(stripe: Stripe, customerId: string): Promise<boolean> {
+  const subscriptions = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 })
+  return subscriptions.data.some((s) => LIVE_SUBSCRIPTION_STATUSES.has(s.status))
+}
+
+/**
+ * Closes every Checkout page still open for this customer (another tab, an older click),
+ * so only the newest one can be paid: two tabs can't both create a subscription.
+ */
+async function expireOpenCheckouts(stripe: Stripe, customerId: string): Promise<void> {
+  const open = await stripe.checkout.sessions.list({ customer: customerId, status: 'open', limit: 20 })
+  await Promise.all(open.data.map((s) => stripe.checkout.sessions.expire(s.id)))
+}
+
+/**
  * Starts publishing: returns the Stripe Checkout URL for this café's Subscription
  * (30-day Trial, card required, taxes calculated by Stripe).
  * `cafeId` and the owner's email come from the server session (billing.functions.ts).
@@ -174,6 +205,9 @@ export async function startCheckout(cafeId: string, owner: { email: string }): P
   if (cafe.status === 'active') throw new BillingError('ALREADY_ACTIVE', 'This café is already published')
   if (!cafe.onboardedAt) throw new BillingError('NOT_SET_UP', 'Finish the setup before publishing')
 
+  // Read every setting BEFORE touching Stripe: a bad config must not leave half-done work.
+  const priceId = stripePriceId()
+  const base = appUrl()
   const stripe = getStripe()
   let customerId = cafe.stripeCustomerId
   if (!customerId) {
@@ -184,14 +218,19 @@ export async function startCheckout(cafeId: string, owner: { email: string }): P
     )
     customerId = customer.id
     await cafeDb.updateBilling({ stripeCustomerId: customerId })
+  } else {
+    // 🔒 Never charge twice: refuse if Stripe already has a live subscription for this café.
+    if (await hasLiveSubscription(stripe, customerId)) {
+      throw new BillingError('ALREADY_SUBSCRIBED', 'This café already has a live subscription in Stripe')
+    }
+    await expireOpenCheckouts(stripe, customerId)
   }
 
-  const base = appUrl()
   const session = await stripe.checkout.sessions.create({
     mode: 'subscription',
     customer: customerId,
     client_reference_id: cafe.id,
-    line_items: [{ price: stripePriceId(), quantity: 1 }],
+    line_items: [{ price: priceId, quantity: 1 }],
     subscription_data: { trial_period_days: TRIAL_DAYS, metadata: { cafeId: cafe.id } },
     // Ask for the card now, even during the Trial: it turns into a paid plan by itself.
     payment_method_collection: 'always',

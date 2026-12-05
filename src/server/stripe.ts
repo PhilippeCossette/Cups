@@ -20,8 +20,20 @@ function required(name: 'STRIPE_SECRET_KEY' | 'STRIPE_WEBHOOK_SECRET' | 'STRIPE_
   return value
 }
 
-/** The monthly plan's price id in Stripe (`price_...`). */
-export const stripePriceId = () => required('STRIPE_PRICE_ID')
+/**
+ * The monthly plan's price id in Stripe (`price_...`). Checked here because a product id
+ * (`prod_...`, an easy copy mistake) would only fail later, inside Stripe, with a vague error.
+ */
+export function stripePriceId() {
+  const id = required('STRIPE_PRICE_ID')
+  if (!id.startsWith('price_')) {
+    throw new BillingConfigError(
+      `STRIPE_PRICE_ID must be a PRICE id (price_...), got "${id.slice(0, 5)}...". ` +
+        'In Stripe: Product catalog → your product → Pricing → copy the price id.',
+    )
+  }
+  return id
+}
 
 /** The app's public address, for Checkout's return links (no trailing slash). */
 export const appUrl = () => required('BETTER_AUTH_URL').replace(/\/+$/, '')

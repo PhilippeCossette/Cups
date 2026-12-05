@@ -38,6 +38,8 @@ const PUBLISH_ERROR: Record<Extract<StartCheckoutResult, { ok: false }>['reason'
   UNAUTHENTICATED: 'Ta session a expiré. Reconnecte-toi, puis réessaie.',
   FORBIDDEN: 'Seul·e la ou le propriétaire du café peut le publier.',
   ALREADY_ACTIVE: 'Ton café est déjà en ligne.',
+  ALREADY_SUBSCRIBED:
+    'Ton abonnement est déjà payé : ton café sera en ligne dès que le paiement est confirmé. Actualise dans un instant.',
   NOT_SET_UP: 'Termine d’abord la configuration de ton app.',
   NOT_CONFIGURED: 'Le paiement n’est pas encore configuré sur ce serveur.',
 }
