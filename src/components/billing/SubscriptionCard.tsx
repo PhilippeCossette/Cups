@@ -25,10 +25,6 @@ const PORTAL_ERROR: Record<Reason, string> = {
   FORBIDDEN: 'Seul·e la ou le propriétaire du café peut gérer l’abonnement.',
   NO_SUBSCRIPTION: 'Ton café n’a pas encore d’abonnement.',
   NOT_CONFIGURED: 'La gestion de l’abonnement n’est pas encore configurée sur ce serveur.',
-  // Can't happen here (they come from Checkout), but the type asks for every code.
-  ALREADY_ACTIVE: 'Ton café est déjà en ligne.',
-  ALREADY_SUBSCRIBED: 'Ton café a déjà un abonnement.',
-  NOT_SET_UP: 'Termine d’abord la configuration de ton app.',
 }
 
 /**

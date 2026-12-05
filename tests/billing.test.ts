@@ -446,6 +446,11 @@ describe('openBillingPortal: owner only (#7)', () => {
 
   beforeAll(async () => {
     const created = await draftCafeWithCustomer('portal-a')
+    // Café A paid: it has a Subscription to manage.
+    await db
+      .update(cafes)
+      .set({ status: 'active', stripeSubscriptionId: `sub_test_${randomUUID()}`, subscriptionStatus: 'active' })
+      .where(eq(cafes.id, created.cafeId))
     A = { ...created, slug: (await cafeRow(created.cafeId)).slug }
     const B = await createCafeFixture('portal-b')
     slugB = B.slug
@@ -479,6 +484,18 @@ describe('openBillingPortal: owner only (#7)', () => {
 
   it('a café that never started Checkout has nothing to manage', async () => {
     await expect(openBillingPortal(ownerB.userId, null)).rejects.toMatchObject({ code: 'NO_SUBSCRIPTION' })
+  })
+
+  it('a Draft that opened Checkout but never paid has nothing to manage either', async () => {
+    // Starting Checkout gives the café a Stripe customer, but no Subscription yet.
+    const draft = await draftCafeWithCustomer('portal-draft')
+    const slug = (await cafeRow(draft.cafeId)).slug
+    const owner = await addUserToCafe({ cafeSlug: slug, email: testEmail('portal-owner-draft'), role: 'owner' })
+    try {
+      await expect(openBillingPortal(owner.userId, null)).rejects.toMatchObject({ code: 'NO_SUBSCRIPTION' })
+    } finally {
+      if (owner.organizationId) await db.delete(organization).where(eq(organization.id, owner.organizationId))
+    }
   })
 
   it("the owner gets through to Stripe with their café's customer (no keys in tests)", async () => {

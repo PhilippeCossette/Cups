@@ -34,13 +34,18 @@ export class BillingError extends Error {
      * ALREADY_SUBSCRIBED → Stripe already has a live subscription for this café (e.g. paid,
      *   but the webhook hasn't arrived yet): paying again would charge twice.
      * NOT_SET_UP → finish the setup wizard first.
-     * NO_SUBSCRIPTION → never went through Checkout: no billing page to open.
      */
-    readonly code: 'ALREADY_ACTIVE' | 'ALREADY_SUBSCRIBED' | 'NOT_SET_UP' | 'NO_SUBSCRIPTION',
+    readonly code: 'ALREADY_ACTIVE' | 'ALREADY_SUBSCRIBED' | 'NOT_SET_UP',
     message: string,
   ) {
     super(message)
   }
+}
+
+/** "Gérer mon abonnement" refused: this café has no Subscription, so nothing to manage. */
+export class PortalError extends Error {
+  override name = 'PortalError'
+  readonly code = 'NO_SUBSCRIPTION'
 }
 
 /* ───────────── The status rule (pure) ───────────── */
@@ -261,7 +266,7 @@ export type SubscriptionSummary = {
 }
 
 /**
- * The card for a published café (Active or Suspended) that has a Subscription. A Draft
+ * The card for an Active or Suspended café that has a Subscription. A Draft
  * gets none: its own card already says "en brouillon" / "en confirmation".
  */
 export function subscriptionSummary(cafe: Cafe): SubscriptionSummary | null {
@@ -401,8 +406,10 @@ export async function openBillingPortal(
   const { cafeId } = await resolveStaffAccess(userId, activeOrganizationId, ['owner'])
   const cafe = await forCafe(cafeId).getCafe()
   if (!cafe) throw new TenantError(`No café ${cafeId}`)
-  if (!cafe.stripeCustomerId) {
-    throw new BillingError('NO_SUBSCRIPTION', 'This café never went through Checkout')
+  // A Draft gets its Stripe customer when it STARTS Checkout, before paying: only a café
+  // that actually has a Subscription has anything to manage.
+  if (!cafe.stripeCustomerId || !cafe.stripeSubscriptionId) {
+    throw new PortalError('This café has no Subscription')
   }
 
   const base = appUrl()
@@ -418,8 +425,8 @@ export async function openBillingPortal(
     // setup to do, not a bug, so say exactly where.
     if (error instanceof Stripe.errors.StripeInvalidRequestError && /configuration/i.test(error.message)) {
       throw new BillingConfigError(
-        'Stripe billing portal not set up: save it once at Settings → Billing → Customer portal ' +
-          '(https://dashboard.stripe.com/test/settings/billing/portal).',
+        'Stripe billing portal not set up: in the Stripe dashboard (test or live mode, as your ' +
+          'keys), open Settings → Billing → Customer portal and click Save once.',
       )
     }
     throw error

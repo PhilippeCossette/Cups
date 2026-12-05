@@ -9,6 +9,7 @@ import {
   BillingError,
   loadPublishState,
   openBillingPortal,
+  PortalError,
   startCheckout,
   type PublishState,
 } from './billing'
@@ -24,7 +25,7 @@ export type StartCheckoutResult =
 
 export type BillingPortalResult =
   | { ok: true; url: string }
-  | { ok: false; reason: AccessError['code'] | BillingError['code'] | 'NOT_CONFIGURED' }
+  | { ok: false; reason: AccessError['code'] | PortalError['code'] | 'NOT_CONFIGURED' }
 
 export type PublishStateResult =
   | { ok: true; state: PublishState }
@@ -80,7 +81,7 @@ export const startBillingPortal = createServerFn({ method: 'POST' }).handler(
       const url = await openBillingPortal(session?.user.id, session?.session.activeOrganizationId)
       return { ok: true, url }
     } catch (error) {
-      if (error instanceof AccessError || error instanceof BillingError) {
+      if (error instanceof AccessError || error instanceof PortalError) {
         return { ok: false, reason: error.code }
       }
       if (error instanceof BillingConfigError) {
