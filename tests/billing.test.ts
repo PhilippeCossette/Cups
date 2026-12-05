@@ -1,0 +1,217 @@
+/**
+ * 🔒 Publishing a café through Stripe (#4), against the test database.
+ *
+ * Drives the ONE seam: handleStripeEvent(event), with plain fake events (as if already
+ * verified by the webhook route). No Stripe keys, no network. Each test checks what the
+ * café looks like afterwards, not which functions ran.
+ */
+import { randomUUID } from 'node:crypto'
+import { eq } from 'drizzle-orm'
+import type Stripe from 'stripe'
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { cafeStatusForSubscription, handleStripeEvent } from '#/server/billing'
+import { closeDb, db } from '#/server/db/index'
+import { cafes, stripeEvents } from '#/server/db/schema'
+import { forCafe } from '#/server/db/tenant'
+import { createCafeFixture, deleteCreatedCafes } from './helpers'
+
+/** A café as it is right before Checkout: a Draft with a Stripe customer of its own. */
+async function draftCafeWithCustomer(label: string) {
+  const fixture = await createCafeFixture(label)
+  const customerId = `cus_test_${randomUUID()}`
+  await db
+    .update(cafes)
+    .set({ status: 'draft', onboardedAt: new Date(), stripeCustomerId: customerId })
+    .where(eq(cafes.id, fixture.cafeId))
+  return { cafeId: fixture.cafeId, customerId }
+}
+
+async function cafeRow(cafeId: string) {
+  const [row] = await db.select().from(cafes).where(eq(cafes.id, cafeId))
+  return row!
+}
+
+const createdEventIds: string[] = []
+let clock = Math.floor(Date.now() / 1000)
+
+/** A Stripe event as the webhook would receive it. `created` increases unless given. */
+function stripeEvent(type: string, object: object, created = ++clock): Stripe.Event {
+  const id = `evt_test_${randomUUID()}`
+  createdEventIds.push(id)
+  return { id, object: 'event', type, created, data: { object } } as unknown as Stripe.Event
+}
+
+function subscriptionEvent(
+  type: 'customer.subscription.created' | 'customer.subscription.updated',
+  customerId: string,
+  status: string,
+  extra: { id?: string; cafeId?: string; trialEnd?: number; created?: number } = {},
+) {
+  return stripeEvent(
+    type,
+    {
+      id: extra.id ?? `sub_test_${customerId}`,
+      object: 'subscription',
+      customer: customerId,
+      status,
+      trial_end: extra.trialEnd ?? null,
+      metadata: extra.cafeId ? { cafeId: extra.cafeId } : {},
+      items: { data: [{ current_period_end: clock + 30 * 86_400 }] },
+    },
+    extra.created,
+  )
+}
+
+function checkoutCompleted(customerId: string, cafeId: string, subscriptionId: string) {
+  return stripeEvent('checkout.session.completed', {
+    id: `cs_test_${randomUUID()}`,
+    object: 'checkout.session',
+    mode: 'subscription',
+    customer: customerId,
+    client_reference_id: cafeId,
+    subscription: subscriptionId,
+  })
+}
+
+beforeEach(() => {
+  clock += 60
+})
+
+afterAll(async () => {
+  for (const id of createdEventIds) await db.delete(stripeEvents).where(eq(stripeEvents.id, id))
+  await deleteCreatedCafes()
+  await closeDb()
+})
+
+describe('cafeStatusForSubscription', () => {
+  it('a Trial or a paid subscription makes the café Active', () => {
+    expect(cafeStatusForSubscription('trialing', 'draft')).toBe('active')
+    expect(cafeStatusForSubscription('active', 'draft')).toBe('active')
+    expect(cafeStatusForSubscription('active', 'suspended')).toBe('active')
+  })
+
+  it('an incomplete subscription leaves the café as it is', () => {
+    expect(cafeStatusForSubscription('incomplete', 'draft')).toBe('draft')
+  })
+})
+
+describe('handleStripeEvent: publishing', () => {
+  it('Checkout + a trialing subscription turns a Draft into an Active café', async () => {
+    const A = await draftCafeWithCustomer('pub-a')
+    const subId = `sub_test_${randomUUID()}`
+    const trialEnd = clock + 30 * 86_400
+
+    expect(await handleStripeEvent(checkoutCompleted(A.customerId, A.cafeId, subId))).toBe('applied')
+    expect((await cafeRow(A.cafeId)).stripeSubscriptionId).toBe(subId)
+    expect((await cafeRow(A.cafeId)).status).toBe('draft') // the status comes with the subscription
+
+    const created = subscriptionEvent('customer.subscription.created', A.customerId, 'trialing', {
+      id: subId,
+      cafeId: A.cafeId,
+      trialEnd,
+    })
+    expect(await handleStripeEvent(created)).toBe('applied')
+
+    const row = await cafeRow(A.cafeId)
+    expect(row.status).toBe('active')
+    expect(row.stripeSubscriptionId).toBe(subId)
+    expect(row.subscriptionStatus).toBe('trialing')
+    expect(row.subscriptionPeriodEnd?.getTime()).toBe(trialEnd * 1000)
+  })
+
+  it('works when the subscription event arrives BEFORE Checkout completed', async () => {
+    const A = await draftCafeWithCustomer('pub-order')
+    const subId = `sub_test_${randomUUID()}`
+    await handleStripeEvent(subscriptionEvent('customer.subscription.created', A.customerId, 'trialing', { id: subId }))
+    await handleStripeEvent(checkoutCompleted(A.customerId, A.cafeId, subId))
+    const row = await cafeRow(A.cafeId)
+    expect(row.status).toBe('active')
+    expect(row.stripeSubscriptionId).toBe(subId)
+  })
+})
+
+describe('handleStripeEvent: safety', () => {
+  it('handles the same event id only once', async () => {
+    const A = await draftCafeWithCustomer('dup')
+    const event = subscriptionEvent('customer.subscription.created', A.customerId, 'trialing')
+    expect(await handleStripeEvent(event)).toBe('applied')
+
+    // Make the café look different, then replay the SAME event: it must not be re-applied.
+    await db.update(cafes).set({ status: 'draft' }).where(eq(cafes.id, A.cafeId))
+    expect(await handleStripeEvent(event)).toBe('duplicate')
+    expect((await cafeRow(A.cafeId)).status).toBe('draft')
+  })
+
+  it('an older event arriving after a newer one changes nothing', async () => {
+    const A = await draftCafeWithCustomer('stale')
+    const older = subscriptionEvent('customer.subscription.updated', A.customerId, 'incomplete')
+    const newer = subscriptionEvent('customer.subscription.updated', A.customerId, 'trialing')
+
+    expect(await handleStripeEvent(newer)).toBe('applied')
+    expect(await handleStripeEvent(older)).toBe('stale')
+    const row = await cafeRow(A.cafeId)
+    expect(row.subscriptionStatus).toBe('trialing')
+    expect(row.status).toBe('active')
+  })
+
+  it('an event for a Stripe customer no café has changes nothing', async () => {
+    const A = await draftCafeWithCustomer('unknown')
+    const before = await cafeRow(A.cafeId)
+    const event = subscriptionEvent('customer.subscription.created', `cus_test_${randomUUID()}`, 'active')
+    expect(await handleStripeEvent(event)).toBe('unknown-customer')
+    expect(await cafeRow(A.cafeId)).toEqual(before)
+  })
+
+  it('event types we do not use are acknowledged and ignored', async () => {
+    const event = stripeEvent('invoice.paid', { id: 'in_test', object: 'invoice' })
+    expect(await handleStripeEvent(event)).toBe('ignored')
+  })
+
+  it('🔒 an event for café A never changes café B', async () => {
+    const A = await draftCafeWithCustomer('iso-a')
+    const B = await draftCafeWithCustomer('iso-b')
+    const beforeB = await cafeRow(B.cafeId)
+
+    await handleStripeEvent(subscriptionEvent('customer.subscription.created', A.customerId, 'trialing'))
+
+    expect((await cafeRow(A.cafeId)).status).toBe('active')
+    expect(await cafeRow(B.cafeId)).toEqual(beforeB)
+  })
+
+  it("🔒 metadata naming café B on café A's customer is refused", async () => {
+    const A = await draftCafeWithCustomer('meta-a')
+    const B = await draftCafeWithCustomer('meta-b')
+    const event = subscriptionEvent('customer.subscription.created', A.customerId, 'active', {
+      cafeId: B.cafeId,
+    })
+    expect(await handleStripeEvent(event)).toBe('mismatch')
+    expect((await cafeRow(A.cafeId)).status).toBe('draft')
+    expect((await cafeRow(B.cafeId)).status).toBe('draft')
+  })
+
+  it('🔒 a Checkout session naming another café is refused', async () => {
+    const A = await draftCafeWithCustomer('cs-a')
+    const B = await draftCafeWithCustomer('cs-b')
+    const event = checkoutCompleted(A.customerId, B.cafeId, `sub_test_${randomUUID()}`)
+    expect(await handleStripeEvent(event)).toBe('mismatch')
+    expect((await cafeRow(A.cafeId)).stripeSubscriptionId).toBeNull()
+    expect((await cafeRow(B.cafeId)).stripeSubscriptionId).toBeNull()
+  })
+})
+
+describe('updateBilling', () => {
+  it('only changes billing fields, never the settings, link or organization', async () => {
+    const A = await draftCafeWithCustomer('bill-only')
+    const before = await cafeRow(A.cafeId)
+    await forCafe(A.cafeId).updateBilling({
+      subscriptionStatus: 'trialing',
+      // Forced in on purpose: the runtime allowlist must drop them.
+      ...({ name: 'Piraté', slug: 'hijacked', organizationId: 'x', id: randomUUID() } as object),
+    })
+    const after = await cafeRow(A.cafeId)
+    expect(after.subscriptionStatus).toBe('trialing')
+    expect(after.name).toBe(before.name)
+    expect(after.slug).toBe(before.slug)
+    expect(after.organizationId).toBe(before.organizationId)
+  })
+})

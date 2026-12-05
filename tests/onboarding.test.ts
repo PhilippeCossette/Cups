@@ -150,6 +150,30 @@ describe('settings saves', () => {
     expect((await cafeRow(B.cafeId)).name).not.toBe('Nouveau nom')
   })
 
+  it('updateCafe can never touch billing: no free publish, no swapped Stripe customer', async () => {
+    const before = await cafeRow(A.cafeId)
+    await forCafe(A.cafeId).updateCafe({
+      name: 'Encore un nom',
+      // Forced in on purpose: the runtime allowlist must drop every billing field.
+      ...({
+        status: 'active',
+        stripeCustomerId: 'cus_attacker',
+        stripeSubscriptionId: 'sub_attacker',
+        subscriptionStatus: 'active',
+        subscriptionPeriodEnd: new Date('2099-01-01'),
+        subscriptionEventAt: new Date('2099-01-01'),
+      } as object),
+    })
+    const after = await cafeRow(A.cafeId)
+    expect(after.name).toBe('Encore un nom')
+    expect(after.status).toBe(before.status)
+    expect(after.stripeCustomerId).toBe(before.stripeCustomerId)
+    expect(after.stripeSubscriptionId).toBe(before.stripeSubscriptionId)
+    expect(after.subscriptionStatus).toBe(before.subscriptionStatus)
+    expect(after.subscriptionPeriodEnd).toEqual(before.subscriptionPeriodEnd)
+    expect(after.subscriptionEventAt).toEqual(before.subscriptionEventAt)
+  })
+
   it('finishOnboarding marks only this café as set up', async () => {
     await finishOnboarding(A.cafeId)
     expect((await loadOnboarding(A.cafeId)).onboarded).toBe(true)
