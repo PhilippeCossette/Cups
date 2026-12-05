@@ -42,14 +42,25 @@ export class BillingError extends Error {
 
 /* ───────────── The status rule (pure) ───────────── */
 
+/** The Subscription is paid, in its Trial, or Stripe is still retrying a failed card. */
+const KEEPS_CAFE_ACTIVE = new Set(['trialing', 'active', 'past_due'])
+
+/** The Subscription has stopped (or is on hold): a published café is hidden again. */
+const SUSPENDS_CAFE = new Set(['canceled', 'unpaid', 'incomplete_expired', 'paused'])
+
 /**
- * What a café's status becomes for a Stripe subscription status.
- * `trialing` / `active` → the café is Active (the Trial counts as published).
- * Every other status leaves the café as it is for now: the full table (past_due keeps it
- * Active; canceled / unpaid → Suspended...) is ticket #6.
+ * What a café's status becomes for a Stripe subscription status (issue #6):
+ *
+ *   trialing, active, past_due                      → Active (past_due: Stripe retries the card)
+ *   canceled, unpaid, incomplete_expired, paused    → Suspended if it was Active;
+ *                                                     a Draft stays a Draft (never published)
+ *   incomplete (or anything new from Stripe)        → no change
+ *
+ * Suspended hides the café but deletes nothing: paying again makes it Active again.
  */
 export function cafeStatusForSubscription(stripeStatus: string, current: CafeStatus): CafeStatus {
-  if (stripeStatus === 'trialing' || stripeStatus === 'active') return 'active'
+  if (KEEPS_CAFE_ACTIVE.has(stripeStatus)) return 'active'
+  if (SUSPENDS_CAFE.has(stripeStatus)) return current === 'active' ? 'suspended' : current
   return current
 }
 
@@ -168,11 +179,23 @@ function logMismatch(event: Stripe.Event, cafe: Cafe): StripeEventOutcome {
 /* ───────────── Reading (dashboard, return page, wizard) ───────────── */
 
 /**
- * Does this café have a Subscription (any status, even unpaid or ended)? The one place
- * this rule lives: while it's true, "Publier" is hidden and Checkout is refused.
+ * Stripe statuses after which a subscription is over for good: Stripe will never charge
+ * or revive it. The café may start a new one ("Publier" again).
+ * (`unpaid` / `paused` are NOT here: that subscription still exists and is fixed by
+ * paying it, in Stripe's billing page, not by subscribing a second time.)
  */
-export function hasSubscription(cafe: Pick<Cafe, 'stripeSubscriptionId'>): boolean {
-  return cafe.stripeSubscriptionId !== null
+const ENDED_SUBSCRIPTION_STATUSES = new Set(['canceled', 'incomplete_expired'])
+
+/**
+ * Does this café have a Subscription that hasn't ended? The one place this rule lives:
+ * while it's true, "Publier" is hidden and Checkout is refused (never pay twice).
+ * A status not known yet (subscription linked, details on the way) counts as "has one".
+ */
+export function hasSubscription(
+  cafe: Pick<Cafe, 'stripeSubscriptionId' | 'subscriptionStatus'>,
+): boolean {
+  if (cafe.stripeSubscriptionId === null) return false
+  return !ENDED_SUBSCRIPTION_STATUSES.has(cafe.subscriptionStatus ?? '')
 }
 
 export type PublishState = {
@@ -269,7 +292,12 @@ export async function startCheckout(cafeId: string, owner: { email: string }): P
     customer: customerId,
     client_reference_id: cafe.id,
     line_items: [{ price: priceId, quantity: 1 }],
-    subscription_data: { trial_period_days: TRIAL_DAYS, metadata: { cafeId: cafe.id } },
+    subscription_data: {
+      // The free Trial is for a café's FIRST Subscription only: a café coming back after a
+      // suspension pays from day one (otherwise cancel + resubscribe = free forever).
+      ...(cafe.stripeSubscriptionId ? {} : { trial_period_days: TRIAL_DAYS }),
+      metadata: { cafeId: cafe.id },
+    },
     // Ask for the card now, even during the Trial: it turns into a paid plan by itself.
     payment_method_collection: 'always',
     // GST/QST: Stripe Tax computes them from the billing address.

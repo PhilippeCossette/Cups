@@ -300,3 +300,44 @@ describe('🔒 who can see a draft', () => {
     expect(await joinCafe(A.slug, customer)).not.toBeNull()
   })
 })
+
+describe('🔒 who can see a suspended café (#6)', () => {
+  let staffOfA: Awaited<ReturnType<typeof addUserToCafe>>
+  let otherOwner: SignupUser
+
+  beforeAll(async () => {
+    staffOfA = await addUserToCafe({ cafeSlug: A.slug, email: testEmail('staff-a'), role: 'staff' })
+    otherOwner = await verifiedOwner('other-owner')
+    expect((await createCafeForOwner(otherOwner, { name: 'Autre café', slug: freshSlug('other') })).ok).toBe(true)
+    // Its Subscription ended (the webhook would do this): published, then hidden again.
+    await db.update(cafes).set({ status: 'suspended' }).where(eq(cafes.id, A.cafeId))
+  })
+
+  afterAll(async () => {
+    await db.update(cafes).set({ status: 'active' }).where(eq(cafes.id, A.cafeId))
+  })
+
+  it('looks exactly like a missing café to the public', async () => {
+    expect(await loadPublicCafe(A.slug)).toBeNull()
+    expect(await loadPublicCafe(A.slug, null)).toBeNull()
+    expect(await loadPublicCafe(A.slug)).toEqual(await loadPublicCafe('no-such-cafe'))
+  })
+
+  it('its owner and its staff can still preview it', async () => {
+    expect((await loadPublicCafe(A.slug, ownerOfA.userId))?.status).toBe('suspended')
+    expect((await loadPublicCafe(A.slug, staffOfA.userId))?.status).toBe('suspended')
+  })
+
+  it("another café's owner cannot", async () => {
+    expect(await loadPublicCafe(A.slug, otherOwner.id)).toBeNull()
+  })
+
+  it('customers cannot join it', async () => {
+    const phone = randomPhone()
+    await auth.api.sendPhoneNumberOTP({ body: { phoneNumber: phone } })
+    const result = await auth.api.verifyPhoneNumber({
+      body: { phoneNumber: phone, code: lastDevCode(phone)! },
+    })
+    expect(await joinCafe(A.slug, result.user as PhoneUser)).toBeNull()
+  })
+})

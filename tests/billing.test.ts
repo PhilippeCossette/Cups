@@ -98,6 +98,25 @@ describe('cafeStatusForSubscription', () => {
   it('an incomplete subscription leaves the café as it is', () => {
     expect(cafeStatusForSubscription('incomplete', 'draft')).toBe('draft')
   })
+
+  // The whole table from issue #6, row by row: [Stripe status, café before, café after].
+  it.each([
+    ['trialing', 'draft', 'active'],
+    ['active', 'suspended', 'active'],
+    ['past_due', 'active', 'active'], // a failing card keeps the café live while Stripe retries
+    ['canceled', 'active', 'suspended'],
+    ['unpaid', 'active', 'suspended'],
+    ['incomplete_expired', 'active', 'suspended'],
+    ['paused', 'active', 'suspended'],
+    ['canceled', 'draft', 'draft'], // never published: stays a Draft
+    ['unpaid', 'draft', 'draft'],
+    ['incomplete_expired', 'draft', 'draft'],
+    ['canceled', 'suspended', 'suspended'],
+    ['incomplete', 'active', 'active'],
+    ['incomplete', 'suspended', 'suspended'],
+  ] as const)('Stripe %s turns a %s café into %s', (stripeStatus, before, after) => {
+    expect(cafeStatusForSubscription(stripeStatus, before)).toBe(after)
+  })
 })
 
 describe('handleStripeEvent: publishing', () => {
@@ -214,6 +233,53 @@ describe('startCheckout: never pay twice', () => {
     await expect(startCheckout(A.cafeId, { email: 'owner@example.com' })).rejects.toMatchObject({
       code: 'ALREADY_SUBSCRIBED',
     })
+  })
+})
+
+describe('handleStripeEvent: a café follows its Subscription (#6)', () => {
+  it('payment problem keeps it Active, cancellation suspends it, paying again brings it back', async () => {
+    const A = await draftCafeWithCustomer('life')
+    const first = `sub_test_${randomUUID()}`
+    const event = (type: 'customer.subscription.created' | 'customer.subscription.updated', status: string, id = first) =>
+      subscriptionEvent(type, A.customerId, status, { id })
+
+    await handleStripeEvent(event('customer.subscription.created', 'active'))
+    expect((await cafeRow(A.cafeId)).status).toBe('active')
+
+    await handleStripeEvent(event('customer.subscription.updated', 'past_due'))
+    expect((await cafeRow(A.cafeId)).status).toBe('active') // Stripe is retrying the card
+
+    await handleStripeEvent(
+      stripeEvent('customer.subscription.deleted', {
+        id: first,
+        object: 'subscription',
+        customer: A.customerId,
+        status: 'canceled',
+        metadata: {},
+        items: { data: [] },
+      }),
+    )
+    expect((await cafeRow(A.cafeId)).status).toBe('suspended')
+    // Ended: Publier is offered again, and Checkout is no longer refused as "already subscribed".
+    expect((await loadPublishState(A.cafeId)).hasSubscription).toBe(false)
+    await expect(startCheckout(A.cafeId, { email: 'owner@example.com' })).rejects.not.toMatchObject({
+      code: 'ALREADY_SUBSCRIBED',
+    })
+
+    // Paying again creates a NEW subscription: the café adopts it and is Active again.
+    const second = `sub_test_${randomUUID()}`
+    await handleStripeEvent(event('customer.subscription.created', 'active', second))
+    const row = await cafeRow(A.cafeId)
+    expect(row.status).toBe('active')
+    expect(row.stripeSubscriptionId).toBe(second)
+  })
+
+  it('a Draft whose subscription is canceled stays a Draft, and can try again', async () => {
+    const A = await draftCafeWithCustomer('draft-cancel')
+    await handleStripeEvent(subscriptionEvent('customer.subscription.created', A.customerId, 'incomplete'))
+    await handleStripeEvent(subscriptionEvent('customer.subscription.updated', A.customerId, 'incomplete_expired'))
+    expect((await cafeRow(A.cafeId)).status).toBe('draft')
+    expect((await loadPublishState(A.cafeId)).hasSubscription).toBe(false)
   })
 })
 
