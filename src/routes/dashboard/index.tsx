@@ -5,14 +5,14 @@
  * already exists: then it says the payment is being confirmed, never "pay again".
  * Plain shadcn, never café-themed.
  */
-import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
-import { ArrowRight, Check, Circle, Loader2 } from 'lucide-react'
+import { createFileRoute, Link, redirect } from '@tanstack/react-router'
+import { ArrowRight, Check, Circle, ExternalLink, Loader2 } from 'lucide-react'
 import { SubscriptionCard } from '#/components/billing/SubscriptionCard'
 import { usePublish } from '#/components/billing/usePublish'
+import { DashboardShell } from '#/components/dashboard/DashboardShell'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
-import { authClient } from '#/lib/auth-client'
 import { TRIAL_DAYS } from '#/lib/billing'
 import { getStaffContext } from '#/server/dashboard.functions'
 
@@ -41,32 +41,26 @@ function setupSteps(onboarded: boolean, hasSubscription: boolean) {
 
 function DashboardHome() {
   const context = Route.useLoaderData()
-  const router = useRouter()
   const { publish, publishing, error: publishError } = usePublish()
-
-  async function logout() {
-    await authClient.signOut()
-    await router.navigate({ to: '/connexion' })
-  }
 
   if (!context.ok) {
     return (
-      <main className="grid min-h-dvh place-items-center bg-muted/40 p-4">
+      <DashboardShell className="grid place-items-center">
         <Card className="w-full max-w-sm">
           <CardHeader>
             <CardTitle>Aucun café</CardTitle>
-            <CardDescription>Ce compte n’est relié à aucun café pour l’instant.</CardDescription>
+            <CardDescription>
+              Ce compte n’est relié à aucun café pour l’instant. Tu es employé·e? Demande à la ou
+              au propriétaire de ton café de t’ajouter.
+            </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-2">
+          <CardContent>
             <Button asChild className="w-full">
               <Link to="/creer">Créer mon café</Link>
             </Button>
-            <Button variant="outline" className="w-full" onClick={logout}>
-              Me déconnecter
-            </Button>
           </CardContent>
         </Card>
-      </main>
+      </DashboardShell>
     )
   }
 
@@ -78,19 +72,26 @@ function DashboardHome() {
   const confirming = isDraft && context.hasSubscription
 
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-6">
-      <header className="flex items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <h1 className="text-2xl font-semibold tracking-tight">{context.cafeName}</h1>
+    <DashboardShell className="max-w-3xl space-y-6">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0">
+          <p className="text-sm text-muted-foreground">{ROLE_LABEL[context.role]}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="truncate text-2xl font-semibold tracking-tight sm:text-3xl">
+              {context.cafeName}
+            </h1>
             <Badge variant={context.cafeStatus === 'active' ? 'default' : 'secondary'}>
               {STATUS_LABEL[context.cafeStatus]}
             </Badge>
           </div>
-          <p className="text-sm text-muted-foreground">{ROLE_LABEL[context.role]}</p>
         </div>
-        <Button variant="outline" onClick={logout}>
-          Me déconnecter
+        {/* A Draft is only visible to its own team: still useful to preview it. */}
+        <Button asChild variant="outline" size="sm">
+          {/* New tab: the dashboard stays open behind it. */}
+          <Link to="/$slug" params={{ slug: context.cafeSlug }} target="_blank" rel="noopener">
+            <ExternalLink aria-hidden />
+            {context.cafeStatus === 'active' ? 'Voir mon app' : 'Aperçu de mon app'}
+          </Link>
         </Button>
       </header>
 
@@ -164,11 +165,6 @@ function DashboardHome() {
                   Publier mon café
                 </Button>
               )}
-              <Button asChild variant="secondary">
-                <Link to="/$slug" params={{ slug: context.cafeSlug }}>
-                  Aperçu de mon app
-                </Link>
-              </Button>
               {context.onboarded && (
                 <Button asChild variant="outline">
                   <Link to="/dashboard/bienvenue">Modifier la configuration</Link>
@@ -200,19 +196,12 @@ function DashboardHome() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
-            <div className="flex flex-wrap gap-2">
-              {!context.hasSubscription && (
-                <Button onClick={() => publish()} disabled={publishing}>
-                  {publishing && <Loader2 className="animate-spin" aria-hidden />}
-                  Réactiver mon café
-                </Button>
-              )}
-              <Button asChild variant="secondary">
-                <Link to="/$slug" params={{ slug: context.cafeSlug }}>
-                  Aperçu de mon app
-                </Link>
+            {!context.hasSubscription && (
+              <Button onClick={() => publish()} disabled={publishing}>
+                {publishing && <Loader2 className="animate-spin" aria-hidden />}
+                Réactiver mon café
               </Button>
-            </div>
+            )}
             {!context.hasSubscription && (
               <p className="text-xs text-muted-foreground">
                 Ton abonnement reprend dès le paiement, sans nouvel essai gratuit.
@@ -229,23 +218,18 @@ function DashboardHome() {
             <CardTitle>Bientôt ici</CardTitle>
             <CardDescription>Membres, nouvelles et statistiques arrivent bientôt.</CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Button asChild variant="secondary">
-              <Link to="/$slug" params={{ slug: context.cafeSlug }}>
-                Voir l’app client
-              </Link>
-            </Button>
-            {isOwner && context.onboarded && (
+          {isOwner && context.onboarded && (
+            <CardContent>
               <Button asChild variant="outline">
                 <Link to="/dashboard/bienvenue">Modifier la configuration</Link>
               </Button>
-            )}
-          </CardContent>
+            </CardContent>
+          )}
         </Card>
       )}
 
       {/* Owners only: the server sends no summary to staff, this check is just clarity. */}
       {isOwner && context.subscription && <SubscriptionCard summary={context.subscription} />}
-    </main>
+    </DashboardShell>
   )
 }

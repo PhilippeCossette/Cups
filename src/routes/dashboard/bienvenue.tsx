@@ -12,12 +12,21 @@
  * Plain shadcn (dashboard look). Only the phone preview wears the café's colors.
  */
 import * as Sentry from '@sentry/tanstackstart-react'
-import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { ArrowLeft, ArrowRight, Check, Loader2, Rocket, Smartphone } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useMemo, useState } from 'react'
 import type { z } from 'zod'
 import { usePublish } from '#/components/billing/usePublish'
+import { CupsLogo } from '#/components/site/CupsLogo'
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from '#/components/ui/breadcrumb'
 import { Button } from '#/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '#/components/ui/dialog'
 import { Progress } from '#/components/ui/progress'
@@ -299,11 +308,26 @@ function OnboardingWizard() {
         {/* ───── Top bar ───── */}
         <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center gap-4 px-4 sm:px-6">
-            <Link to="/dashboard" className="truncate font-semibold tracking-tight">
-              {draft.name}
-            </Link>
-            <span className="hidden text-sm text-muted-foreground sm:inline">· Configuration</span>
-            <Button variant="ghost" size="sm" className="ml-auto" onClick={saveAndQuit} disabled={saving}>
+            <CupsLogo to="/dashboard" compact />
+            <span className="h-5 w-px bg-border" aria-hidden />
+            {/* "Tableau de bord" SAVES before leaving, like "Enregistrer et quitter":
+                a breadcrumb must never lose what the owner just typed. */}
+            <Breadcrumb className="min-w-0">
+              <BreadcrumbList className="flex-nowrap">
+                <BreadcrumbItem className="hidden sm:inline-flex">
+                  <BreadcrumbLink asChild>
+                    <button type="button" onClick={saveAndQuit} disabled={saving}>
+                      Tableau de bord
+                    </button>
+                  </BreadcrumbLink>
+                </BreadcrumbItem>
+                <BreadcrumbSeparator className="hidden sm:block" />
+                <BreadcrumbItem className="min-w-0">
+                  <BreadcrumbPage className="truncate">Configuration · {draft.name}</BreadcrumbPage>
+                </BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
+            <Button variant="ghost" size="sm" className="ml-auto shrink-0" onClick={saveAndQuit} disabled={saving}>
               Enregistrer et quitter
             </Button>
           </div>
