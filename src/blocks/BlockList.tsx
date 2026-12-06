@@ -29,11 +29,13 @@ type Props = {
   onLogin?: () => void
   /** Owner preview: empty blocks show a hint instead of disappearing, and reordering animates. */
   preview?: boolean
+  /** Spacing between blocks (default: roomy). The Infos tab lists them closer together. */
+  className?: string
 }
 
-export function BlockList({ layout, cafe, progress, rewardsAvailable, onLogin, preview }: Props) {
+export function BlockList({ layout, cafe, progress, rewardsAvailable, onLogin, preview, className }: Props) {
   return (
-    <div className="space-y-10">
+    <div className={className ?? 'space-y-10'}>
       {layout.map((block) => (
         // `layout` makes blocks glide to their new place when the owner reorders them.
         // `empty:hidden`: a block with nothing to show leaves no gap.
@@ -52,7 +54,14 @@ export function BlockList({ layout, cafe, progress, rewardsAvailable, onLogin, p
   )
 }
 
-function Block({ block, cafe, progress, rewardsAvailable, onLogin, preview }: Omit<Props, 'layout'> & { block: BlockInstance }) {
+function Block({
+  block,
+  cafe,
+  progress,
+  rewardsAvailable,
+  onLogin,
+  preview,
+}: Omit<Props, 'layout' | 'className'> & { block: BlockInstance }) {
   switch (block.type) {
     case 'hero':
       return (

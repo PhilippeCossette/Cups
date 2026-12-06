@@ -58,7 +58,8 @@ export function PunchCard({
   return (
     <section aria-labelledby="punchcard-title" className="space-y-4">
       <h2 id="punchcard-title" className="font-display text-xl font-semibold tracking-tight">
-        {programs.length > 1 ? 'Tes cartes' : 'Ta carte'}
+        {/* "Tes grains": the café's own word. The page itself is titled "Ma carte". */}
+        Tes {pointsWord}
       </h2>
 
       {programs.length === 0 ? (
