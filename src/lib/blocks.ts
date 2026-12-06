@@ -198,6 +198,15 @@ export function appTabs(layout: BlockInstance[]): AppTab[] {
   })).filter((tab) => tab.blocks.length > 0)
 }
 
+/**
+ * The page with ONE tab's blocks in a new order (the owner dragged them in the editor).
+ * The other tabs keep their blocks and order. Order across tabs doesn't matter: the tabs
+ * themselves always come in the same order.
+ */
+export function reorderTab(layout: BlockInstance[], tabId: AppTabId, blocks: BlockInstance[]): BlockInstance[] {
+  return appTabs(layout).flatMap((tab) => (tab.id === tabId ? blocks : tab.blocks))
+}
+
 /* ───────────── Features (onboarding step 2) ───────────── */
 
 /** What an owner picks in "Fonctionnalités": each one adds a block to the page. */

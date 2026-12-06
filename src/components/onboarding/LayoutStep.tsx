@@ -1,5 +1,6 @@
 /**
- * Step 6: the page. Drag blocks to reorder them (Motion's Reorder: no extra library),
+ * Step 6: the page. Blocks are grouped by the app tab they live in (Accueil, Ma carte,
+ * Infos); drag to reorder them inside a tab (Motion's Reorder: no extra library),
  * pick each block's look, remove blocks, and add new ones from the library, sorted by
  * category. Every change shows in the phone preview, which animates the new order.
  */
@@ -10,10 +11,12 @@ import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
 import { ToggleGroup, ToggleGroupItem } from '#/components/ui/toggle-group'
 import {
+  appTabs,
   BLOCK_CATEGORIES,
   BLOCK_TYPES,
   BLOCKS,
   newBlock,
+  reorderTab,
   type BlockCategory,
   type BlockInstance,
   type BlockType,
@@ -43,21 +46,40 @@ export function LayoutStep({ layout, onChange }: Props) {
         description="Glisse les blocs pour les placer, choisis leur style, ajoute-en d’autres."
       />
 
-      <Section title="Sur ta page" hint="Maintiens la poignée ⠿ et glisse pour changer l’ordre.">
-        <Reorder.Group axis="y" values={layout} onReorder={onChange} className="space-y-2">
-          <AnimatePresence initial={false}>
-            {layout.map((block) => (
-              <LayoutItem
-                key={block.id}
-                block={block}
-                onVariant={(variant) =>
-                  onChange(layout.map((b) => (b.id === block.id ? { ...b, variant } : b)))
-                }
-                onRemove={() => onChange(layout.filter((b) => b.id !== block.id))}
-              />
-            ))}
-          </AnimatePresence>
-        </Reorder.Group>
+      <Section
+        title="Sur ta page"
+        hint="Ton app range tes blocs dans ses onglets. Maintiens la poignée ⠿ et glisse pour changer l’ordre dans un onglet."
+      >
+        {/* One list per tab: a block can only move inside its own tab (its category
+            decides the tab), so dragging never does something the app wouldn't show. */}
+        <div className="space-y-5">
+          {appTabs(layout).map((tab) => (
+            <div key={tab.id} className="space-y-2">
+              <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                Onglet « {tab.label} »
+              </p>
+              <Reorder.Group
+                axis="y"
+                values={tab.blocks}
+                onReorder={(blocks) => onChange(reorderTab(layout, tab.id, blocks))}
+                className="space-y-2"
+              >
+                <AnimatePresence initial={false}>
+                  {tab.blocks.map((block) => (
+                    <LayoutItem
+                      key={block.id}
+                      block={block}
+                      onVariant={(variant) =>
+                        onChange(layout.map((b) => (b.id === block.id ? { ...b, variant } : b)))
+                      }
+                      onRemove={() => onChange(layout.filter((b) => b.id !== block.id))}
+                    />
+                  ))}
+                </AnimatePresence>
+              </Reorder.Group>
+            </div>
+          ))}
+        </div>
       </Section>
 
       <Section title="Ajouter un bloc">

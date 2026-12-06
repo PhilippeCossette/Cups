@@ -46,7 +46,7 @@ import { LoyaltyStep, type LoyaltyErrors } from '#/components/onboarding/Loyalty
 import { PhonePreview } from '#/components/onboarding/PhonePreview'
 import { PreviewStep } from '#/components/onboarding/PreviewStep'
 import { StyleStep } from '#/components/onboarding/StyleStep'
-import { layoutSchema } from '#/lib/blocks'
+import { layoutSchema, type AppTabId } from '#/lib/blocks'
 import { FONTS, googleFontsHref, themeSchema } from '#/lib/cafe-config'
 import { cafeInfoSchema } from '#/lib/cafe-info'
 import { programsInput } from '#/lib/programs'
@@ -97,6 +97,17 @@ const STEP_LABELS: Record<StepId, string> = {
   style: 'Style',
   layout: 'Page',
   preview: 'Aperçu',
+}
+
+/** Which tab of the live preview each step is about, so the owner sees what they edit. */
+const PREVIEW_TAB: Record<StepId, AppTabId> = {
+  logo: 'accueil',
+  features: 'accueil',
+  loyalty: 'carte',
+  info: 'infos',
+  style: 'accueil',
+  layout: 'accueil',
+  preview: 'accueil',
 }
 
 function stepsFor(draft: Draft): StepId[] {
@@ -396,6 +407,7 @@ function OnboardingWizard() {
                   layout={draft.layout}
                   cafe={previewCafe}
                   sampleProgress={sampleProgress}
+                  focusTab={PREVIEW_TAB[current]}
                 />
               </div>
             </aside>
@@ -430,6 +442,7 @@ function OnboardingWizard() {
                   layout={draft.layout}
                   cafe={previewCafe}
                   sampleProgress={sampleProgress}
+                  focusTab={PREVIEW_TAB[current]}
                 />
               </DialogContent>
             </Dialog>
