@@ -17,6 +17,8 @@ import { Route as InscriptionRouteImport } from './routes/inscription'
 import { Route as MotDePasseOublieRouteImport } from './routes/mot-de-passe-oublie'
 import { Route as ReinitialiserRouteImport } from './routes/reinitialiser'
 import { Route as SlugIndexRouteImport } from './routes/$slug/index'
+import { Route as SlugCarteRouteImport } from './routes/$slug/carte'
+import { Route as SlugInfosRouteImport } from './routes/$slug/infos'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardBienvenueRouteImport } from './routes/dashboard/bienvenue'
 import { Route as DashboardPublicationRouteImport } from './routes/dashboard/publication'
@@ -63,6 +65,16 @@ const SlugIndexRoute = SlugIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SlugRoute,
 } as any)
+const SlugCarteRoute = SlugCarteRouteImport.update({
+  id: '/carte',
+  path: '/carte',
+  getParentRoute: () => SlugRoute,
+} as any)
+const SlugInfosRoute = SlugInfosRouteImport.update({
+  id: '/infos',
+  path: '/infos',
+  getParentRoute: () => SlugRoute,
+} as any)
 const DashboardIndexRoute = DashboardIndexRouteImport.update({
   id: '/dashboard/',
   path: '/dashboard/',
@@ -97,6 +109,8 @@ export interface FileRoutesByFullPath {
   '/inscription': typeof InscriptionRoute
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
   '/reinitialiser': typeof ReinitialiserRoute
+  '/$slug/carte': typeof SlugCarteRoute
+  '/$slug/infos': typeof SlugInfosRoute
   '/dashboard/bienvenue': typeof DashboardBienvenueRoute
   '/dashboard/publication': typeof DashboardPublicationRoute
   '/$slug/': typeof SlugIndexRoute
@@ -111,6 +125,8 @@ export interface FileRoutesByTo {
   '/inscription': typeof InscriptionRoute
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
   '/reinitialiser': typeof ReinitialiserRoute
+  '/$slug/carte': typeof SlugCarteRoute
+  '/$slug/infos': typeof SlugInfosRoute
   '/dashboard/bienvenue': typeof DashboardBienvenueRoute
   '/dashboard/publication': typeof DashboardPublicationRoute
   '/$slug': typeof SlugIndexRoute
@@ -127,6 +143,8 @@ export interface FileRoutesById {
   '/inscription': typeof InscriptionRoute
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
   '/reinitialiser': typeof ReinitialiserRoute
+  '/$slug/carte': typeof SlugCarteRoute
+  '/$slug/infos': typeof SlugInfosRoute
   '/dashboard/bienvenue': typeof DashboardBienvenueRoute
   '/dashboard/publication': typeof DashboardPublicationRoute
   '/$slug/': typeof SlugIndexRoute
@@ -144,6 +162,8 @@ export interface FileRouteTypes {
     | '/inscription'
     | '/mot-de-passe-oublie'
     | '/reinitialiser'
+    | '/$slug/carte'
+    | '/$slug/infos'
     | '/dashboard/bienvenue'
     | '/dashboard/publication'
     | '/$slug/'
@@ -158,6 +178,8 @@ export interface FileRouteTypes {
     | '/inscription'
     | '/mot-de-passe-oublie'
     | '/reinitialiser'
+    | '/$slug/carte'
+    | '/$slug/infos'
     | '/dashboard/bienvenue'
     | '/dashboard/publication'
     | '/$slug'
@@ -173,6 +195,8 @@ export interface FileRouteTypes {
     | '/inscription'
     | '/mot-de-passe-oublie'
     | '/reinitialiser'
+    | '/$slug/carte'
+    | '/$slug/infos'
     | '/dashboard/bienvenue'
     | '/dashboard/publication'
     | '/$slug/'
@@ -254,6 +278,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SlugIndexRouteImport
       parentRoute: typeof SlugRoute
     }
+    '/$slug/carte': {
+      id: '/$slug/carte'
+      path: '/carte'
+      fullPath: '/$slug/carte'
+      preLoaderRoute: typeof SlugCarteRouteImport
+      parentRoute: typeof SlugRoute
+    }
+    '/$slug/infos': {
+      id: '/$slug/infos'
+      path: '/infos'
+      fullPath: '/$slug/infos'
+      preLoaderRoute: typeof SlugInfosRouteImport
+      parentRoute: typeof SlugRoute
+    }
     '/dashboard/': {
       id: '/dashboard/'
       path: '/dashboard'
@@ -293,10 +331,14 @@ declare module '@tanstack/react-router' {
 }
 
 interface SlugRouteChildren {
+  SlugCarteRoute: typeof SlugCarteRoute
+  SlugInfosRoute: typeof SlugInfosRoute
   SlugIndexRoute: typeof SlugIndexRoute
 }
 
 const SlugRouteChildren: SlugRouteChildren = {
+  SlugCarteRoute: SlugCarteRoute,
+  SlugInfosRoute: SlugInfosRoute,
   SlugIndexRoute: SlugIndexRoute,
 }
 

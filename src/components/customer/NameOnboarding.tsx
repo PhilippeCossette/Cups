@@ -34,7 +34,7 @@ type Props = {
 }
 
 export function NameOnboarding({ open, suggestedName, onSaved }: Props) {
-  const cafe = cafeRoute.useLoaderData()
+  const { cafe } = cafeRoute.useLoaderData()
   const { slug } = cafeRoute.useParams()
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)

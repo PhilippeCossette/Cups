@@ -28,6 +28,8 @@ export type MyCard =
       name: string | null
       /** A name to pre-fill the onboarding field with (from their account), or null. */
       suggestedName: string | null
+      /** When they joined THIS café (ISO date), for "Membre depuis…". null until they join. */
+      memberSince: string | null
       /** Stamps on the card, per program id. */
       progress: Record<string, number>
       /** Rewards waiting to be used, per program id. */
@@ -42,6 +44,7 @@ async function toCard(access: MemberAccess | null): Promise<MyCard> {
     joined: access.member !== null,
     name: access.member?.name || null,
     suggestedName: access.accountName,
+    memberSince: access.member?.createdAt.toISOString() ?? null,
   }
   if (!access.member) return { ...who, progress: {}, rewardsAvailable: {} }
 

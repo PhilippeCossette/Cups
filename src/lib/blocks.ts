@@ -161,6 +161,43 @@ export const layoutSchema = z
   // Normalize ids: one block per type, so the type IS the id.
   .transform((blocks) => blocks.map((b) => ({ id: b.type, type: b.type, variant: b.variant })))
 
+/* ───────────── Customer app tabs ───────────── */
+
+/**
+ * The customer app's tabs. Which tab a block lives in follows from its CATEGORY, so a
+ * new block only needs a category: no tab list to keep up to date.
+ * `path` is the page under /<slug> ('' = the café's home).
+ */
+export const APP_TABS = [
+  { id: 'accueil', label: 'Accueil', path: '', categories: ['entete', 'nouvelles'] },
+  { id: 'carte', label: 'Ma carte', path: 'carte', categories: ['fidelite'] },
+  { id: 'infos', label: 'Infos', path: 'infos', categories: ['infos', 'texte'] },
+] as const satisfies readonly { id: string; label: string; path: string; categories: readonly BlockCategory[] }[]
+
+export type AppTabId = (typeof APP_TABS)[number]['id']
+
+export type AppTab = {
+  id: AppTabId
+  label: string
+  path: (typeof APP_TABS)[number]['path']
+  /** This tab's blocks, in the café's own order. */
+  blocks: BlockInstance[]
+}
+
+/**
+ * The café's tabs, built from its layout: each block in the tab of its category, in the
+ * café's order. Tabs keep a fixed order (Accueil, Ma carte, Infos), and a tab with no
+ * block isn't shown. Accueil always exists (the header is required).
+ */
+export function appTabs(layout: BlockInstance[]): AppTab[] {
+  return APP_TABS.map((tab) => ({
+    id: tab.id,
+    label: tab.label,
+    path: tab.path,
+    blocks: layout.filter((b) => (tab.categories as readonly BlockCategory[]).includes(BLOCKS[b.type].category)),
+  })).filter((tab) => tab.blocks.length > 0)
+}
+
 /* ───────────── Features (onboarding step 2) ───────────── */
 
 /** What an owner picks in "Fonctionnalités": each one adds a block to the page. */

@@ -33,11 +33,27 @@ const enter = {
   transition: { type: 'spring', stiffness: 260, damping: 24 },
 } as const
 
-function Logo({ name, logoUrl, className }: { name: string; logoUrl: string | null; className: string }) {
+/**
+ * The café's logo in a circle, or its initials on its color when it has none.
+ * `small`: for tight spots like the app's top bar (smaller initials).
+ */
+export function CafeLogo({
+  name,
+  logoUrl,
+  className,
+  small = false,
+}: {
+  name: string
+  logoUrl: string | null
+  className: string
+  small?: boolean
+}) {
   return (
     <Avatar className={className}>
       {logoUrl && <AvatarImage src={logoUrl} alt={name} className="object-cover" />}
-      <AvatarFallback className="bg-primary font-display text-2xl font-semibold text-primary-foreground">
+      <AvatarFallback
+        className={`bg-primary font-display font-semibold text-primary-foreground ${small ? 'text-xs' : 'text-2xl'}`}
+      >
         {initials(name)}
       </AvatarFallback>
     </Avatar>
@@ -52,7 +68,7 @@ export function Hero({ name, logoUrl, clubName, welcome, variant = 'centered' }:
         className="-mx-5 rounded-b-[calc(var(--radius)*2)] bg-primary px-5 pt-10 pb-8 text-primary-foreground"
       >
         <div className="flex items-center gap-4">
-          <Logo
+          <CafeLogo
             name={name}
             logoUrl={logoUrl}
             className="size-16 shadow-md ring-4 ring-primary-foreground/20"
@@ -81,7 +97,7 @@ export function Hero({ name, logoUrl, clubName, welcome, variant = 'centered' }:
 
   return (
     <motion.header {...enter} className="flex flex-col items-center pt-8 text-center">
-      <Logo name={name} logoUrl={logoUrl} className="size-20 shadow-md ring-4 ring-card" />
+      <CafeLogo name={name} logoUrl={logoUrl} className="size-20 shadow-md ring-4 ring-card" />
 
       <Badge variant="secondary" className="mt-5 rounded-full px-3 py-1 tracking-[0.14em] uppercase">
         {clubName}
