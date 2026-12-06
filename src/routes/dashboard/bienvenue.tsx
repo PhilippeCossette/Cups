@@ -13,10 +13,11 @@
  */
 import * as Sentry from '@sentry/tanstackstart-react'
 import { createFileRoute, Link, redirect, useNavigate } from '@tanstack/react-router'
-import { ArrowLeft, ArrowRight, Check, Loader2, Smartphone } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Loader2, Rocket, Smartphone } from 'lucide-react'
 import { AnimatePresence, motion, MotionConfig } from 'motion/react'
 import { useMemo, useState } from 'react'
 import type { z } from 'zod'
+import { usePublish } from '#/components/billing/usePublish'
 import { Button } from '#/components/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '#/components/ui/dialog'
 import { Progress } from '#/components/ui/progress'
@@ -129,6 +130,9 @@ function OnboardingWizard() {
   const index = Math.max(0, steps.indexOf(stepId))
   const current = steps[index]!
   const isLast = index === steps.length - 1
+  // Last step of a Draft with no Subscription yet: "Aperçu → Publier".
+  const canPublish = isLast && state.status === 'draft' && !state.hasSubscription
+  const { publish, publishing, error: publishError } = usePublish()
 
   const update = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }))
 
@@ -270,6 +274,20 @@ function OnboardingWizard() {
       if (target) goTo(target)
     })
 
+  /**
+   * Same checks as "Terminer" (save + validate the current step), then marks the setup as
+   * finished (publishing requires it), then opens Stripe Checkout.
+   */
+  const publishNow = () =>
+    publish(async () => {
+      setError(null)
+      if (!(await saveStep(current))) return false
+      await finishOnboardingStep()
+      return true
+    })
+  // One message at a time: a step error first, else a publishing error.
+  const shownError = error ?? publishError
+
   const saveAndQuit = () =>
     run(async () => {
       if (await saveStep(current)) await navigate({ to: '/dashboard' })
@@ -394,7 +412,7 @@ function OnboardingWizard() {
 
             <div className="ml-auto flex items-center gap-3">
               <AnimatePresence>
-                {error && (
+                {shownError && (
                   <motion.p
                     role="alert"
                     initial={{ opacity: 0, y: 4 }}
@@ -402,11 +420,28 @@ function OnboardingWizard() {
                     exit={{ opacity: 0 }}
                     className="hidden max-w-sm text-right text-sm text-destructive sm:block"
                   >
-                    {error}
+                    {shownError}
                   </motion.p>
                 )}
               </AnimatePresence>
-              <Button onClick={next} disabled={saving} className="min-w-32">
+              {canPublish && (
+                <Button onClick={publishNow} disabled={saving || publishing} className="min-w-40">
+                  {publishing ? (
+                    <Loader2 className="animate-spin" aria-label="Ouverture du paiement" />
+                  ) : (
+                    <>
+                      <Rocket aria-hidden />
+                      Publier mon café
+                    </>
+                  )}
+                </Button>
+              )}
+              <Button
+                onClick={next}
+                disabled={saving || publishing}
+                variant={canPublish ? 'outline' : 'default'}
+                className="min-w-32"
+              >
                 {saving ? (
                   <Loader2 className="animate-spin" aria-label="Enregistrement" />
                 ) : isLast ? (
@@ -424,9 +459,9 @@ function OnboardingWizard() {
             </div>
           </div>
           {/* Small screens: the error goes on its own line under the buttons. */}
-          {error && (
+          {shownError && (
             <p role="alert" className="px-4 pb-3 text-sm text-destructive sm:hidden">
-              {error}
+              {shownError}
             </p>
           )}
         </footer>

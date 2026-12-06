@@ -17,6 +17,7 @@
  */
 import type Stripe from 'stripe'
 import { TRIAL_DAYS } from '../lib/billing.ts'
+import { cafePath } from '../lib/slug.ts'
 import type { CafeStatus } from './db/schema.ts'
 import { forCafe, handleStripeEventOnce, TenantError, type Cafe, type CafeDb } from './db/tenant.ts'
 import { appUrl, getStripe, stripePriceId } from './stripe.ts'
@@ -164,6 +165,38 @@ function logMismatch(event: Stripe.Event, cafe: Cafe): StripeEventOutcome {
   return 'mismatch'
 }
 
+/* ───────────── Reading (dashboard, return page, wizard) ───────────── */
+
+/**
+ * Does this café have a Subscription (any status, even unpaid or ended)? The one place
+ * this rule lives: while it's true, "Publier" is hidden and Checkout is refused.
+ */
+export function hasSubscription(cafe: Pick<Cafe, 'stripeSubscriptionId'>): boolean {
+  return cafe.stripeSubscriptionId !== null
+}
+
+export type PublishState = {
+  status: CafeStatus
+  /** The café's public address (`/<slug>`), shown once it's Active. */
+  cafeLink: string
+  /** True as soon as we know of ANY Subscription for this café: Publier must disappear. */
+  hasSubscription: boolean
+}
+
+/**
+ * Where this café stands with publishing. READ-ONLY: the return page after Checkout polls
+ * this; it must never publish anything itself (only the verified webhook does).
+ */
+export async function loadPublishState(cafeId: string): Promise<PublishState> {
+  const cafe = await forCafe(cafeId).getCafe()
+  if (!cafe) throw new TenantError(`No café ${cafeId}`)
+  return {
+    status: cafe.status,
+    cafeLink: cafePath(cafe.slug),
+    hasSubscription: hasSubscription(cafe),
+  }
+}
+
 /* ───────────── Checkout ───────────── */
 
 /**
@@ -204,6 +237,11 @@ export async function startCheckout(cafeId: string, owner: { email: string }): P
   if (!cafe) throw new TenantError(`No café ${cafeId}`)
   if (cafe.status === 'active') throw new BillingError('ALREADY_ACTIVE', 'This café is already published')
   if (!cafe.onboardedAt) throw new BillingError('NOT_SET_UP', 'Finish the setup before publishing')
+  // 🔒 Never pay twice (1/2): we already know of a Subscription for this café, whatever its
+  // status. Checked first, without calling Stripe. (2/2, below, asks Stripe itself.)
+  if (hasSubscription(cafe)) {
+    throw new BillingError('ALREADY_SUBSCRIBED', 'This café already has a Subscription')
+  }
 
   // Read every setting BEFORE touching Stripe: a bad config must not leave half-done work.
   const priceId = stripePriceId()
@@ -239,7 +277,8 @@ export async function startCheckout(cafeId: string, owner: { email: string }): P
     billing_address_collection: 'required',
     customer_update: { address: 'auto', name: 'auto' },
     locale: 'fr-CA',
-    success_url: `${base}/dashboard?paiement=ok`,
+    // Only shows progress: the café is published by the webhook, never by this page.
+    success_url: `${base}/dashboard/publication`,
     cancel_url: `${base}/dashboard`,
   })
   if (!session.url) throw new Error('Stripe returned a Checkout session without a URL')

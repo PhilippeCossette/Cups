@@ -4,6 +4,7 @@
  * the role. Nothing here accepts a café id from the browser.
  */
 import { createServerFn } from '@tanstack/react-start'
+import { loadPublishState } from './billing'
 import type { CafeStatus } from './db/schema'
 import { AccessError, requireStaff, type StaffRole } from './session'
 
@@ -14,6 +15,8 @@ export type StaffContext =
       cafeSlug: string
       cafeStatus: CafeStatus
       onboarded: boolean
+      /** A Subscription exists (any status): "Publier" must not be offered again. */
+      hasSubscription: boolean
       role: StaffRole
     }
   | { ok: false; reason: 'UNAUTHENTICATED' | 'FORBIDDEN' }
@@ -26,6 +29,8 @@ export const getStaffContext = createServerFn({ method: 'GET' }).handler(
   async (): Promise<StaffContext> => {
     try {
       const access = await requireStaff(['owner', 'staff'])
+      // Only owners can publish, so only they need to know about the Subscription.
+      const publishState = access.role === 'owner' ? await loadPublishState(access.cafeId) : null
       // Only what the page needs: no ids leave the server.
       return {
         ok: true,
@@ -33,6 +38,7 @@ export const getStaffContext = createServerFn({ method: 'GET' }).handler(
         cafeSlug: access.cafeSlug,
         cafeStatus: access.cafeStatus,
         onboarded: access.cafeOnboarded,
+        hasSubscription: publishState?.hasSubscription ?? false,
         role: access.role,
       }
     } catch (error) {

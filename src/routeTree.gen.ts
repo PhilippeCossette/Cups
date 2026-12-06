@@ -19,6 +19,7 @@ import { Route as ReinitialiserRouteImport } from './routes/reinitialiser'
 import { Route as SlugIndexRouteImport } from './routes/$slug/index'
 import { Route as DashboardIndexRouteImport } from './routes/dashboard/index'
 import { Route as DashboardBienvenueRouteImport } from './routes/dashboard/bienvenue'
+import { Route as DashboardPublicationRouteImport } from './routes/dashboard/publication'
 import { Route as ApiAuthSplatRouteImport } from './routes/api/auth/$'
 import { Route as ApiStripeWebhookRouteImport } from './routes/api/stripe/webhook'
 
@@ -72,6 +73,11 @@ const DashboardBienvenueRoute = DashboardBienvenueRouteImport.update({
   path: '/dashboard/bienvenue',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DashboardPublicationRoute = DashboardPublicationRouteImport.update({
+  id: '/dashboard/publication',
+  path: '/dashboard/publication',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiAuthSplatRoute = ApiAuthSplatRouteImport.update({
   id: '/api/auth/$',
   path: '/api/auth/$',
@@ -92,6 +98,7 @@ export interface FileRoutesByFullPath {
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
   '/reinitialiser': typeof ReinitialiserRoute
   '/dashboard/bienvenue': typeof DashboardBienvenueRoute
+  '/dashboard/publication': typeof DashboardPublicationRoute
   '/$slug/': typeof SlugIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
   '/reinitialiser': typeof ReinitialiserRoute
   '/dashboard/bienvenue': typeof DashboardBienvenueRoute
+  '/dashboard/publication': typeof DashboardPublicationRoute
   '/$slug': typeof SlugIndexRoute
   '/dashboard': typeof DashboardIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/mot-de-passe-oublie': typeof MotDePasseOublieRoute
   '/reinitialiser': typeof ReinitialiserRoute
   '/dashboard/bienvenue': typeof DashboardBienvenueRoute
+  '/dashboard/publication': typeof DashboardPublicationRoute
   '/$slug/': typeof SlugIndexRoute
   '/dashboard/': typeof DashboardIndexRoute
   '/api/auth/$': typeof ApiAuthSplatRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/mot-de-passe-oublie'
     | '/reinitialiser'
     | '/dashboard/bienvenue'
+    | '/dashboard/publication'
     | '/$slug/'
     | '/dashboard/'
     | '/api/auth/$'
@@ -149,6 +159,7 @@ export interface FileRouteTypes {
     | '/mot-de-passe-oublie'
     | '/reinitialiser'
     | '/dashboard/bienvenue'
+    | '/dashboard/publication'
     | '/$slug'
     | '/dashboard'
     | '/api/auth/$'
@@ -163,6 +174,7 @@ export interface FileRouteTypes {
     | '/mot-de-passe-oublie'
     | '/reinitialiser'
     | '/dashboard/bienvenue'
+    | '/dashboard/publication'
     | '/$slug/'
     | '/dashboard/'
     | '/api/auth/$'
@@ -178,6 +190,7 @@ export interface RootRouteChildren {
   MotDePasseOublieRoute: typeof MotDePasseOublieRoute
   ReinitialiserRoute: typeof ReinitialiserRoute
   DashboardBienvenueRoute: typeof DashboardBienvenueRoute
+  DashboardPublicationRoute: typeof DashboardPublicationRoute
   DashboardIndexRoute: typeof DashboardIndexRoute
   ApiAuthSplatRoute: typeof ApiAuthSplatRoute
   ApiStripeWebhookRoute: typeof ApiStripeWebhookRoute
@@ -255,6 +268,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DashboardBienvenueRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/dashboard/publication': {
+      id: '/dashboard/publication'
+      path: '/dashboard/publication'
+      fullPath: '/dashboard/publication'
+      preLoaderRoute: typeof DashboardPublicationRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/auth/$': {
       id: '/api/auth/$'
       path: '/api/auth/$'
@@ -291,6 +311,7 @@ const rootRouteChildren: RootRouteChildren = {
   MotDePasseOublieRoute: MotDePasseOublieRoute,
   ReinitialiserRoute: ReinitialiserRoute,
   DashboardBienvenueRoute: DashboardBienvenueRoute,
+  DashboardPublicationRoute: DashboardPublicationRoute,
   DashboardIndexRoute: DashboardIndexRoute,
   ApiAuthSplatRoute: ApiAuthSplatRoute,
   ApiStripeWebhookRoute: ApiStripeWebhookRoute,

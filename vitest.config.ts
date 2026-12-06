@@ -19,6 +19,11 @@ export default defineConfig({
       // A fixed, test-only secret (never the real one) and address for Better Auth.
       BETTER_AUTH_SECRET: 'test-only-secret-not-used-anywhere-else-0123456789',
       BETTER_AUTH_URL: 'http://localhost:3000',
+      // 🔒 Tests never talk to Stripe: no keys, so any accidental call fails loudly
+      // (BillingConfigError) instead of creating customers in your Stripe account.
+      STRIPE_SECRET_KEY: '',
+      STRIPE_WEBHOOK_SECRET: '',
+      STRIPE_PRICE_ID: '',
     },
     // Test files share one database, so run them one after another.
     fileParallelism: false,

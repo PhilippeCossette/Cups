@@ -14,6 +14,7 @@ import { programsInput, type ProgramsInput } from '../lib/programs.ts'
 import { cafePath } from '../lib/slug.ts'
 import type { BlockInstance, CafeCopy, CafeInfo, CafeStatus, CafeTheme } from './db/schema.ts'
 import { rewardPrograms } from './db/schema.ts'
+import { hasSubscription } from './billing.ts'
 import { forCafe, TenantError } from './db/tenant.ts'
 import { createPreviewToken } from './preview-token.ts'
 import { checkImage, putPublicObject } from './storage.ts'
@@ -32,6 +33,8 @@ export type OnboardingState = {
   info: CafeInfo
   programs: OnboardingProgram[]
   onboarded: boolean
+  /** A Subscription exists (any status): the last step must not offer "Publier". */
+  hasSubscription: boolean
   /** A signed link to view the café (even as a draft) on another device, for 24 h. */
   previewPath: string
 }
@@ -62,6 +65,7 @@ export async function loadOnboarding(cafeId: string): Promise<OnboardingState> {
     info: parseInfo(cafe.info),
     programs: programs.map((p) => ({ id: p.id, name: p.name, needed: p.needed, reward: p.reward })),
     onboarded: cafe.onboardedAt !== null,
+    hasSubscription: hasSubscription(cafe),
     previewPath: cafePath(cafe.slug, createPreviewToken(cafe.id)),
   }
 }
