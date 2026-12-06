@@ -27,8 +27,7 @@ export const Route = createFileRoute('/dashboard/publication')({
     if (!result.ok) {
       throw redirect({ to: result.reason === 'UNAUTHENTICATED' ? '/connexion' : '/dashboard' })
     }
-    // Nothing to wait for on a Suspended café: its Subscription has ended.
-    if (result.state.status === 'suspended') throw redirect({ to: '/dashboard' })
+    // A Suspended café can be here too: it just paid again and waits for the webhook.
     return result.state
   },
   component: PublicationPage,

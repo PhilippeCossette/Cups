@@ -43,13 +43,47 @@ export class BillingError extends Error {
 /* ───────────── The status rule (pure) ───────────── */
 
 /**
- * What a café's status becomes for a Stripe subscription status.
- * `trialing` / `active` → the café is Active (the Trial counts as published).
- * Every other status leaves the café as it is for now: the full table (past_due keeps it
- * Active; canceled / unpaid → Suspended...) is ticket #6.
+ * What a Stripe subscription status MEANS for us. Every billing rule below is derived from
+ * this one table, so a new Stripe status is added in one place.
+ *
+ *   paying   → in its Trial, paid, or Stripe retrying a failed card (past_due)
+ *   on-hold  → still exists but not paid (unpaid) or paused: fixed by paying it, not by
+ *              subscribing a second time
+ *   ended    → over for good: Stripe will never charge or revive it
+ *   pending  → a first payment in progress (incomplete)
+ */
+type SubscriptionStage = 'paying' | 'on-hold' | 'ended' | 'pending'
+
+const SUBSCRIPTION_STAGE: Record<Stripe.Subscription.Status, SubscriptionStage> = {
+  trialing: 'paying',
+  active: 'paying',
+  past_due: 'paying',
+  unpaid: 'on-hold',
+  paused: 'on-hold',
+  canceled: 'ended',
+  incomplete_expired: 'ended',
+  incomplete: 'pending',
+}
+
+/** A status Stripe adds one day and we don't know yet counts as `pending`: no change. */
+function stageOf(stripeStatus: string | null | undefined): SubscriptionStage {
+  return SUBSCRIPTION_STAGE[stripeStatus as Stripe.Subscription.Status] ?? 'pending'
+}
+
+/**
+ * What a café's status becomes for a Stripe subscription status (issue #6):
+ *
+ *   paying (trialing, active, past_due)               → Active
+ *   on-hold / ended (unpaid, paused, canceled, ...)   → Suspended if it was Active;
+ *                                                       a Draft stays a Draft (never published)
+ *   pending (incomplete, or unknown)                  → no change
+ *
+ * Suspended hides the café but deletes nothing: paying again makes it Active again.
  */
 export function cafeStatusForSubscription(stripeStatus: string, current: CafeStatus): CafeStatus {
-  if (stripeStatus === 'trialing' || stripeStatus === 'active') return 'active'
+  const stage = stageOf(stripeStatus)
+  if (stage === 'paying') return 'active'
+  if (stage === 'on-hold' || stage === 'ended') return current === 'active' ? 'suspended' : current
   return current
 }
 
@@ -66,6 +100,8 @@ export type StripeEventOutcome =
   | 'stale'
   /** No café has this Stripe customer: recorded, nothing changed. */
   | 'unknown-customer'
+  /** About an old subscription the café no longer uses: recorded, nothing changed. */
+  | 'not-current'
   /** The café id in the metadata doesn't match the customer's café: refused. */
   | 'mismatch'
 
@@ -113,10 +149,14 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<StripeEven
       if (session.client_reference_id && session.client_reference_id !== cafe.id) {
         return logMismatch(event, cafe)
       }
-      // Links the subscription early. Its STATUS comes with the subscription events.
+      // Links the new subscription right away (its STATUS comes with the subscription
+      // events), replacing an ENDED one: a café coming back must not see "Réactiver" again
+      // while it waits. Status unknown (null) counts as an open Subscription.
       const subscriptionId = idOf(session.subscription)
-      if (subscriptionId && !cafe.stripeSubscriptionId) {
-        await tx.forCafe(cafe.id).updateBilling({ stripeSubscriptionId: subscriptionId })
+      if (subscriptionId && !hasSubscription(cafe)) {
+        await tx
+          .forCafe(cafe.id)
+          .updateBilling({ stripeSubscriptionId: subscriptionId, subscriptionStatus: null })
       }
       return 'applied'
     }
@@ -130,11 +170,24 @@ export async function handleStripeEvent(event: Stripe.Event): Promise<StripeEven
 
     const eventAt = new Date(event.created * 1000)
     if (cafe.subscriptionEventAt && eventAt < cafe.subscriptionEventAt) return 'stale'
+    if (!isAboutCurrentSubscription(cafe, subscription)) return 'not-current'
 
     return applySubscription(tx.forCafe(cafe.id), cafe, subscription, eventAt)
   })
 
   return handled.duplicate ? 'duplicate' : handled.result
+}
+
+/**
+ * Is this event about the café's CURRENT Subscription? A café has one at a time, but an old
+ * one keeps existing in Stripe after the café subscribes again. Its late events must never
+ * take the café back (e.g. suspend a café that is paying for its new one). Accepted:
+ * - the café has no subscription yet, or this IS its subscription;
+ * - the café's subscription has ended and this one hasn't: the café is coming back.
+ */
+function isAboutCurrentSubscription(cafe: Cafe, subscription: Stripe.Subscription): boolean {
+  if (!cafe.stripeSubscriptionId || cafe.stripeSubscriptionId === subscription.id) return true
+  return !hasSubscription(cafe) && stageOf(subscription.status) !== 'ended'
 }
 
 async function applySubscription(
@@ -168,11 +221,26 @@ function logMismatch(event: Stripe.Event, cafe: Cafe): StripeEventOutcome {
 /* ───────────── Reading (dashboard, return page, wizard) ───────────── */
 
 /**
- * Does this café have a Subscription (any status, even unpaid or ended)? The one place
- * this rule lives: while it's true, "Publier" is hidden and Checkout is refused.
+ * Does this café have a Subscription that hasn't ended (paying, on hold, or a payment in
+ * progress)? The one place this rule lives: while it's true, "Publier" is hidden and
+ * Checkout is refused (never pay twice). An ended one lets the café subscribe again.
+ * A status not known yet (subscription just linked, details on the way) counts as open.
  */
-export function hasSubscription(cafe: Pick<Cafe, 'stripeSubscriptionId'>): boolean {
-  return cafe.stripeSubscriptionId !== null
+export function hasSubscription(
+  cafe: Pick<Cafe, 'stripeSubscriptionId' | 'subscriptionStatus'>,
+): boolean {
+  if (cafe.stripeSubscriptionId === null) return false
+  if (cafe.subscriptionStatus === null) return true
+  return stageOf(cafe.subscriptionStatus) !== 'ended'
+}
+
+/**
+ * Does this café get the free Trial? Only a café that was never published (a Draft): a
+ * café coming back after a suspension pays from day one (otherwise cancel + subscribe
+ * again = free forever). A Draft whose first payment never went through still gets it.
+ */
+export function isEligibleForTrial(cafe: Pick<Cafe, 'status'>): boolean {
+  return cafe.status === 'draft'
 }
 
 export type PublishState = {
@@ -200,20 +268,14 @@ export async function loadPublishState(cafeId: string): Promise<PublishState> {
 /* ───────────── Checkout ───────────── */
 
 /**
- * Subscription statuses that mean "this café already pays (or is about to)": a new
- * Checkout would create a SECOND subscription. Ended ones (canceled, incomplete_expired)
- * and `incomplete` (a first payment that never went through) don't block a new try.
+ * Asks STRIPE (not our database) whether this customer has a subscription that hasn't
+ * ended: the same rule as hasSubscription(). Our database only learns about a
+ * subscription when the webhook arrives, which can be late or lost: Stripe itself is the
+ * source of truth for "would a new Checkout charge this café twice?".
  */
-const LIVE_SUBSCRIPTION_STATUSES = new Set(['trialing', 'active', 'past_due', 'unpaid', 'paused'])
-
-/**
- * Asks STRIPE (not our database) whether this customer already has a live subscription.
- * Our database only learns about a subscription when the webhook arrives, which can be
- * late or lost: Stripe itself is the source of truth for "has this café already paid?".
- */
-async function hasLiveSubscription(stripe: Stripe, customerId: string): Promise<boolean> {
+async function hasOpenStripeSubscription(stripe: Stripe, customerId: string): Promise<boolean> {
   const subscriptions = await stripe.subscriptions.list({ customer: customerId, status: 'all', limit: 20 })
-  return subscriptions.data.some((s) => LIVE_SUBSCRIPTION_STATUSES.has(s.status))
+  return subscriptions.data.some((s) => stageOf(s.status) !== 'ended')
 }
 
 /**
@@ -258,7 +320,7 @@ export async function startCheckout(cafeId: string, owner: { email: string }): P
     await cafeDb.updateBilling({ stripeCustomerId: customerId })
   } else {
     // 🔒 Never charge twice: refuse if Stripe already has a live subscription for this café.
-    if (await hasLiveSubscription(stripe, customerId)) {
+    if (await hasOpenStripeSubscription(stripe, customerId)) {
       throw new BillingError('ALREADY_SUBSCRIBED', 'This café already has a live subscription in Stripe')
     }
     await expireOpenCheckouts(stripe, customerId)
@@ -269,7 +331,10 @@ export async function startCheckout(cafeId: string, owner: { email: string }): P
     customer: customerId,
     client_reference_id: cafe.id,
     line_items: [{ price: priceId, quantity: 1 }],
-    subscription_data: { trial_period_days: TRIAL_DAYS, metadata: { cafeId: cafe.id } },
+    subscription_data: {
+      ...(isEligibleForTrial(cafe) ? { trial_period_days: TRIAL_DAYS } : {}),
+      metadata: { cafeId: cafe.id },
+    },
     // Ask for the card now, even during the Trial: it turns into a paid plan by itself.
     payment_method_collection: 'always',
     // GST/QST: Stripe Tax computes them from the billing address.

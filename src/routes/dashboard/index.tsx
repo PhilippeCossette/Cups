@@ -185,21 +185,40 @@ function DashboardHome() {
           </CardContent>
         </Card>
       ) : isSuspended && isOwner ? (
-        // Coming back after a suspension (paying again) is ticket #6/#7: until then, be honest.
+        // Subscription ended → subscribe again ("Réactiver", no new Trial). Subscription
+        // still there but unpaid/paused → pay it in Stripe's billing page (#7), never twice.
         <Card>
           <CardHeader>
             <CardTitle>Ton café est suspendu</CardTitle>
             <CardDescription>
-              Ton abonnement a pris fin, alors ton app n’est plus visible pour tes clients. Rien
-              n’est perdu : tes réglages et tes membres sont conservés.
+              {context.hasSubscription
+                ? 'Un paiement de ton abonnement n’est pas passé, alors ton app n’est plus visible pour tes clients. Règle-le pour la remettre en ligne.'
+                : 'Ton abonnement a pris fin, alors ton app n’est plus visible pour tes clients.'}{' '}
+              Rien n’est perdu : tes réglages et tes membres sont conservés.
             </CardDescription>
           </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            <Button asChild variant="secondary">
-              <Link to="/$slug" params={{ slug: context.cafeSlug }}>
-                Aperçu de mon app
-              </Link>
-            </Button>
+          <CardContent className="space-y-3">
+            <div className="flex flex-wrap gap-2">
+              {!context.hasSubscription && (
+                <Button onClick={() => publish()} disabled={publishing}>
+                  {publishing && <Loader2 className="animate-spin" aria-hidden />}
+                  Réactiver mon café
+                </Button>
+              )}
+              <Button asChild variant="secondary">
+                <Link to="/$slug" params={{ slug: context.cafeSlug }}>
+                  Aperçu de mon app
+                </Link>
+              </Button>
+            </div>
+            {!context.hasSubscription && (
+              <p className="text-xs text-muted-foreground">
+                Ton abonnement reprend dès le paiement, sans nouvel essai gratuit.
+              </p>
+            )}
+            <p className="min-h-4 text-sm text-destructive" role="alert">
+              {publishError}
+            </p>
           </CardContent>
         </Card>
       ) : (
