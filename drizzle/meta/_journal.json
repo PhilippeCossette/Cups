@@ -36,6 +36,13 @@
       "when": 1796365260598,
       "tag": "0004_onboarding",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796398262161,
+      "tag": "0005_stripe_billing",
+      "breakpoints": true
     }
   ]
 }
