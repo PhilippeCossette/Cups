@@ -36,7 +36,7 @@ I build a feature once and every café gets it. A café's look and settings are 
 
 ### Two surfaces
 
-- **Customer app**: `/c/$slug` (later also custom domains like `club.sacrecoeur.ca`).
+- **Customer app**: `/$slug` at the root, e.g. `/sacre-coeur` (see `docs/adr/0001-cafe-links-are-root-paths.md`; later also custom domains like `club.sacrecoeur.ca`). Every new page of ours must have its name in `RESERVED_SLUGS` (`src/lib/slug.ts`).
   Fully branded per café. Mobile-first, installable as a PWA, French first.
 - **Dashboard + staff page**: `/dashboard/...` and `/staff/...`.
   Plain shadcn/ui with the default theme. **Never** café-themed.
@@ -115,7 +115,7 @@ If any box can't be ticked, say so clearly instead of finishing silently.
 ## 5. Customization rules (how cafés feel custom without forking)
 
 - **Brand = colors + radius + fonts, nothing more.** Every café uses the same blocks; there are no theme packs.
-  The `/c/$slug` layout writes the café's brand as CSS variables on `:root` (`--primary`, `--primary-foreground`, `--background`, `--foreground`, `--card`, `--radius`, `--font-heading`, `--font-body`, plus derived ones like `--muted`, `--border`). shadcn components, including dialogs drawn in portals, inherit them automatically.
+  The `/$slug` layout writes the café's brand as CSS variables on `:root` (`--primary`, `--primary-foreground`, `--background`, `--foreground`, `--card`, `--radius`, `--font-heading`, `--font-body`, plus derived ones like `--muted`, `--border`). shadcn components, including dialogs drawn in portals, inherit them automatically.
   In customer components, **never hardcode colors or fonts**. Use theme tokens (`bg-primary`, `bg-card`, `text-muted-foreground`, `font-display` for the heading font...).
 - **Blocks** live in `src/blocks/` (`Hero`, `PunchCard`, `News`, ...). Each block is built from **shadcn/ui components** (`Card`, `Button`, `Badge`, `Dialog`...), styled only with theme tokens, and declares its own props.
   A block can have several **variants** (looks), e.g. Hero `centered` / `banner` / `minimal`.
@@ -135,10 +135,12 @@ If any box can't be ticked, say so clearly instead of finishing silently.
 ```
 src/
   routes/
-    c/$slug.tsx            ← customer layout: loads café, injects brand on :root
-    c/$slug/index.tsx      ← customer home: renders the café's blocks in its order
-    dashboard/...          ← owner dashboard (plain shadcn)
+    index.tsx              ← landing page (Cups marketing, plain shadcn)
+    $slug.tsx              ← customer layout: loads café, injects brand on :root
+    $slug/index.tsx        ← customer home: renders the café's blocks in its order
+    dashboard/...          ← owner dashboard (plain shadcn, inside DashboardShell)
     staff/...              ← staff scan page (plain shadcn)
+    api/stripe/webhook.ts  ← Stripe webhook (server route, verified + idempotent)
     api/square/webhook.ts  ← Square webhook (server route)
     api/square/oauth.ts    ← Square OAuth callback
   server/
@@ -193,7 +195,7 @@ Phase 1: foundation (no Square yet)
 - [x] Schema: `cafes`, `members`, `reward_programs`, `member_progress`
 - [x] `forCafe(cafeId)` helper + isolation tests 🔒
 - [x] Seed Sacré Cœur + a second fake café (to prove theming/isolation)
-- [x] `/c/$slug` branded layout + blocks (Hero, PunchCard with Motion, News)
+- [x] `/$slug` branded layout + blocks (Hero, PunchCard with Motion, News)
 - [x] Reward engine (pure functions) + tests
 
 Phase 2: accounts, self-serve cafés
@@ -201,7 +203,10 @@ Phase 2: accounts, self-serve cafés
 - [x] Customer onboarding: first name after the first SMS login
 - [x] A. Owner signup + email verification (Resend) + create café as a draft (hidden from the public)
 - [x] B. Owner onboarding wizard (`/dashboard/bienvenue`): logo (R2) → features → loyalty → infos → style → page (drag & drop blocks) → preview (signed QR link to open the draft on their phone)
-- [ ] C. "Publier mon café": Stripe Checkout with trial → café becomes active; unpaid drafts deleted after 30 days
+- [x] C. "Publier mon café": Stripe Checkout with trial → café becomes active; subscription lifecycle (Suspended, Réactiver); "Gérer mon abonnement" (Stripe portal)
+- [ ] C2. Unpaid drafts deleted after 30 days (issue #13)
+- [x] Landing page (wireframe) + dashboard frame with breadcrumb
+- [ ] Customer app redesign: clean, professional `/$slug`
 - [ ] D. Invite employees: single-use code/QR, expires in 48 h, staff role only
 - [ ] Dashboard: members list
 
