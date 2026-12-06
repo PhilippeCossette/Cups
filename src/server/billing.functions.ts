@@ -5,7 +5,14 @@
  * browser. Staff are refused even if they call this directly (the button is only a hint).
  */
 import { createServerFn } from '@tanstack/react-start'
-import { BillingError, loadPublishState, startCheckout, type PublishState } from './billing'
+import {
+  BillingError,
+  loadPublishState,
+  openBillingPortal,
+  PortalError,
+  startCheckout,
+  type PublishState,
+} from './billing'
 import { AccessError, currentSession, requireStaff, resolveStaffAccess } from './session'
 import { BillingConfigError } from './stripe'
 
@@ -15,6 +22,10 @@ export type StartCheckoutResult =
       ok: false
       reason: AccessError['code'] | BillingError['code'] | 'NOT_CONFIGURED'
     }
+
+export type BillingPortalResult =
+  | { ok: true; url: string }
+  | { ok: false; reason: AccessError['code'] | PortalError['code'] | 'NOT_CONFIGURED' }
 
 export type PublishStateResult =
   | { ok: true; state: PublishState }
@@ -54,6 +65,27 @@ export const startPublishCheckout = createServerFn({ method: 'POST' }).handler(
       }
       if (error instanceof BillingConfigError) {
         console.error(error.message) // tells YOU which env var is missing
+        return { ok: false, reason: 'NOT_CONFIGURED' }
+      }
+      throw error // a real bug or a Stripe outage: let Sentry see it
+    }
+  },
+)
+
+/** "Gérer mon abonnement": returns the Stripe billing page URL to send the owner to. */
+export const startBillingPortal = createServerFn({ method: 'POST' }).handler(
+  async (): Promise<BillingPortalResult> => {
+    try {
+      const session = await currentSession()
+      // The café and the Owner check are resolved inside, from the session only.
+      const url = await openBillingPortal(session?.user.id, session?.session.activeOrganizationId)
+      return { ok: true, url }
+    } catch (error) {
+      if (error instanceof AccessError || error instanceof PortalError) {
+        return { ok: false, reason: error.code }
+      }
+      if (error instanceof BillingConfigError) {
+        console.error(error.message) // tells YOU what to set up
         return { ok: false, reason: 'NOT_CONFIGURED' }
       }
       throw error // a real bug or a Stripe outage: let Sentry see it

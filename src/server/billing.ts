@@ -5,6 +5,7 @@
  *   startCheckout(cafeId, owner)   → the Stripe Checkout URL for this café (calls Stripe)
  *   handleStripeEvent(event)       → applies one VERIFIED Stripe event to its café
  *                                    (no network: this is what the tests drive)
+ *   openBillingPortal(user, org)   → Stripe's billing page for the owner's café (calls Stripe)
  *
  * 🔒 Rules:
  * - A café's status changes ONLY here, from a verified Stripe event. The "success" page
@@ -15,12 +16,13 @@
  * - Every event is handled once (handleStripeEventOnce), and an event older than the
  *   last one applied to that café can't undo newer state.
  */
-import type Stripe from 'stripe'
+import Stripe from 'stripe'
 import { TRIAL_DAYS } from '../lib/billing.ts'
 import { cafePath } from '../lib/slug.ts'
 import type { CafeStatus } from './db/schema.ts'
 import { forCafe, handleStripeEventOnce, TenantError, type Cafe, type CafeDb } from './db/tenant.ts'
-import { appUrl, getStripe, stripePriceId } from './stripe.ts'
+import { resolveStaffAccess } from './session.ts'
+import { appUrl, BillingConfigError, getStripe, stripePriceId } from './stripe.ts'
 
 export { TRIAL_DAYS }
 
@@ -38,6 +40,12 @@ export class BillingError extends Error {
   ) {
     super(message)
   }
+}
+
+/** "Gérer mon abonnement" refused: this café has no Subscription, so nothing to manage. */
+export class PortalError extends Error {
+  override name = 'PortalError'
+  readonly code = 'NO_SUBSCRIPTION'
 }
 
 /* ───────────── The status rule (pure) ───────────── */
@@ -243,12 +251,42 @@ export function isEligibleForTrial(cafe: Pick<Cafe, 'status'>): boolean {
   return cafe.status === 'draft'
 }
 
+/**
+ * What the owner's Subscription card says (#7). Read from what the webhook stored on the
+ * café: rendering the dashboard never calls Stripe.
+ *   trial            → "Essai gratuit jusqu'au <trialEndsAt>"
+ *   active           → "Actif"
+ *   payment-problem  → "Problème de paiement" (past_due: Stripe is retrying the card)
+ *   suspended        → "Suspendu"
+ */
+export type SubscriptionSummary = {
+  state: 'trial' | 'active' | 'payment-problem' | 'suspended'
+  /** ISO date, only for a Trial (and null if Stripe didn't send one). */
+  trialEndsAt: string | null
+}
+
+/**
+ * The card for an Active or Suspended café that has a Subscription. A Draft
+ * gets none: its own card already says "en brouillon" / "en confirmation".
+ */
+export function subscriptionSummary(cafe: Cafe): SubscriptionSummary | null {
+  if (!cafe.stripeSubscriptionId || cafe.status === 'draft') return null
+  if (cafe.status === 'suspended') return { state: 'suspended', trialEndsAt: null }
+  if (cafe.subscriptionStatus === 'trialing') {
+    return { state: 'trial', trialEndsAt: cafe.subscriptionPeriodEnd?.toISOString() ?? null }
+  }
+  if (cafe.subscriptionStatus === 'past_due') return { state: 'payment-problem', trialEndsAt: null }
+  return { state: 'active', trialEndsAt: null }
+}
+
 export type PublishState = {
   status: CafeStatus
   /** The café's public address (`/<slug>`), shown once it's Active. */
   cafeLink: string
   /** True as soon as we know of ANY Subscription for this café: Publier must disappear. */
   hasSubscription: boolean
+  /** The Subscription card, or null when there is none to show. */
+  subscription: SubscriptionSummary | null
 }
 
 /**
@@ -262,6 +300,7 @@ export async function loadPublishState(cafeId: string): Promise<PublishState> {
     status: cafe.status,
     cafeLink: cafePath(cafe.slug),
     hasSubscription: hasSubscription(cafe),
+    subscription: subscriptionSummary(cafe),
   }
 }
 
@@ -348,4 +387,48 @@ export async function startCheckout(cafeId: string, owner: { email: string }): P
   })
   if (!session.url) throw new Error('Stripe returned a Checkout session without a URL')
   return session.url
+}
+
+/* ───────────── Billing portal ───────────── */
+
+/**
+ * "Gérer mon abonnement": returns the URL of Stripe's billing page (change card, invoices,
+ * cancel) for the owner's café, which brings them back to the dashboard.
+ *
+ * 🔒 Takes the SESSION's user and active organization (billing.functions.ts reads them),
+ * never a café id: the café and the Owner role are resolved here, so staff and other
+ * cafés' owners are refused before anything reaches Stripe.
+ */
+export async function openBillingPortal(
+  userId: string | null | undefined,
+  activeOrganizationId: string | null | undefined,
+): Promise<string> {
+  const { cafeId } = await resolveStaffAccess(userId, activeOrganizationId, ['owner'])
+  const cafe = await forCafe(cafeId).getCafe()
+  if (!cafe) throw new TenantError(`No café ${cafeId}`)
+  // A Draft gets its Stripe customer when it STARTS Checkout, before paying: only a café
+  // that actually has a Subscription has anything to manage.
+  if (!cafe.stripeCustomerId || !cafe.stripeSubscriptionId) {
+    throw new PortalError('This café has no Subscription')
+  }
+
+  const base = appUrl()
+  try {
+    const session = await getStripe().billingPortal.sessions.create({
+      customer: cafe.stripeCustomerId,
+      return_url: `${base}/dashboard`,
+      locale: 'fr-CA',
+    })
+    return session.url
+  } catch (error) {
+    // Stripe refuses until the portal's settings are saved once in its dashboard: that's
+    // setup to do, not a bug, so say exactly where.
+    if (error instanceof Stripe.errors.StripeInvalidRequestError && /configuration/i.test(error.message)) {
+      throw new BillingConfigError(
+        'Stripe billing portal not set up: in the Stripe dashboard (test or live mode, as your ' +
+          'keys), open Settings → Billing → Customer portal and click Save once.',
+      )
+    }
+    throw error
+  }
 }

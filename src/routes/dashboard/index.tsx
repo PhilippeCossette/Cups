@@ -7,6 +7,7 @@
  */
 import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router'
 import { ArrowRight, Check, Circle, Loader2 } from 'lucide-react'
+import { SubscriptionCard } from '#/components/billing/SubscriptionCard'
 import { usePublish } from '#/components/billing/usePublish'
 import { Badge } from '#/components/ui/badge'
 import { Button } from '#/components/ui/button'
@@ -186,13 +187,14 @@ function DashboardHome() {
         </Card>
       ) : isSuspended && isOwner ? (
         // Subscription ended → subscribe again ("Réactiver", no new Trial). Subscription
-        // still there but unpaid/paused → pay it in Stripe's billing page (#7), never twice.
+        // still there but unpaid/paused → pay it in Stripe's billing page (the Subscription
+        // card below), never twice.
         <Card>
           <CardHeader>
             <CardTitle>Ton café est suspendu</CardTitle>
             <CardDescription>
               {context.hasSubscription
-                ? 'Un paiement de ton abonnement n’est pas passé, alors ton app n’est plus visible pour tes clients. Règle-le pour la remettre en ligne.'
+                ? 'Un paiement de ton abonnement n’est pas passé, alors ton app n’est plus visible pour tes clients. Règle-le avec « Gérer mon abonnement » pour la remettre en ligne.'
                 : 'Ton abonnement a pris fin, alors ton app n’est plus visible pour tes clients.'}{' '}
               Rien n’est perdu : tes réglages et tes membres sont conservés.
             </CardDescription>
@@ -241,6 +243,9 @@ function DashboardHome() {
           </CardContent>
         </Card>
       )}
+
+      {/* Owners only: the server sends no summary to staff, this check is just clarity. */}
+      {isOwner && context.subscription && <SubscriptionCard summary={context.subscription} />}
     </main>
   )
 }
