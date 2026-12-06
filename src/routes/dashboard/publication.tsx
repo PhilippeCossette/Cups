@@ -12,6 +12,7 @@ import { createFileRoute, Link, redirect } from '@tanstack/react-router'
 import { ArrowRight, Check, Clock, Copy, ExternalLink, Loader2 } from 'lucide-react'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
+import { DashboardShell } from '#/components/dashboard/DashboardShell'
 import { Button } from '#/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '#/components/ui/card'
 import { getPublishState } from '#/server/billing.functions'
@@ -80,7 +81,7 @@ function PublicationPage() {
   }, [phase])
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-muted/40 p-4">
+    <DashboardShell crumbs={[{ label: 'Publication' }]} className="grid place-items-center">
       <Card className="w-full max-w-md overflow-hidden">
         <AnimatePresence mode="wait" initial={false}>
           <motion.div
@@ -96,7 +97,7 @@ function PublicationPage() {
           </motion.div>
         </AnimatePresence>
       </Card>
-    </main>
+    </DashboardShell>
   )
 }
 

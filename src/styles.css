@@ -132,3 +132,11 @@
     font-family: var(--font-body);
   }
 }
+
+/* In-page links (landing page sections) glide instead of jumping, unless the visitor
+   asked their device for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
